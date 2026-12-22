@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Ajv from "ajv/dist/2020.js";
+import pkg from "../package.json" with { type: "json" };
+import { fixture } from "./fixture.js";
+import { workspaceFixture } from "./workspace-fixture.js";
+
+const temp = mkdtempSync(join(tmpdir(), "wasitme-install-"));
+const installed = join(temp, "node_modules/wasitme");
+const cli = join(temp, "node_modules/.bin/wasitme");
+
+function install() {
+  const output = execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temp]);
+  const [archive] = JSON.parse(output);
+  execFileSync("npm", [
+    "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", "--no-save", archive.filename,
+  ], { cwd: temp });
+  const manifest = JSON.parse(readFileSync(join(installed, "package.json")));
+  assert.equal(manifest.private, true);
+  assert.deepEqual(manifest.dependencies ?? {}, {});
+  for (const file of ["action.yml", "bin/action.js", "skills/wasitme/SKILL.md", "README.md", "README_CN.md"]) {
+    assert.ok(existsSync(join(installed, file)), "Missing from installed package: " + file);
+  }
+  assert.equal(execFileSync(cli, ["--version"], { cwd: temp, encoding: "utf8" }).trim(), pkg.version);
+  const schema = JSON.parse(readFileSync(join(installed, "docs/report.schema.json")));
+  return new Ajv().compile(schema);
+}
+
+function compare(repo, args, validate, expectedExit) {
+  const before = repo.git("status", "--porcelain");
+  const worktrees = repo.git("worktree", "list", "--porcelain");
+  const result = spawnSync(cli, ["--quiet", "--json", ...args], {
+    cwd: repo.cwd, encoding: "utf8", timeout: 60000, env: { ...process.env, TMPDIR: temp },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, expectedExit, result.stderr + result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.ok(validate(report), JSON.stringify(validate.errors));
+  assert.equal(report.exitCode, expectedExit);
+  assert.equal(repo.git("status", "--porcelain"), before);
+  assert.equal(repo.git("worktree", "list", "--porcelain"), worktrees);
+  return report;
+}
+
+function checkWorkspace(manager, runner, verify, validate) {
+  const repo = workspaceFixture(manager, runner, verify);
+  try {
+    const args = ["--workspace=@shop/web", "--base=HEAD", "--timings", "--cache"];
+    if (verify) args.push("--verify-fix");
+    args.push("--", manager, "test");
+    const report = compare(repo, args, validate, verify ? 0 : 1);
+    assert.equal(report.runner, runner);
+    assert.equal(report.workspace.path, "packages/web");
+    const [test] = report.verification ?? report.failures;
+    assert.equal(test.verdict, verify ? "verified-fix" : "branch-only");
+    console.log(manager, runner, test.verdict);
+  } finally {
+    repo.cleanup();
+  }
+}
+
+try {
+  const validate = install();
+  for (const runner of ["vitest", "jest"]) {
+    const imports = runner === "vitest" ? "import { test, expect } from 'vitest';" : "";
+    const repo = fixture(imports + "test('total', () => expect(4).toBe(4));", runner);
+    try {
+      repo.write("wasitme.config.json", JSON.stringify({ runner, base: "HEAD" }));
+      execFileSync(cli, ["doctor"], { cwd: repo.cwd });
+      const green = compare(repo, [], validate, 0);
+      assert.equal(green.total, 1);
+      assert.equal(green.base, null);
+      const invalid = compare(repo, ["--retries=0"], validate, 2);
+      assert.equal(invalid.diagnostics[0].code, "usage");
+      console.log("single package", runner, "doctor, pass and invalid usage");
+    } finally {
+      repo.cleanup();
+    }
+    for (const manager of ["npm", "pnpm"]) {
+      checkWorkspace(manager, runner, false, validate);
+      checkWorkspace(manager, runner, true, validate);
+    }
+  }
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}

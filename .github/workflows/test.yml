@@ -22,6 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Install and exercise the private tarball
+        run: npm run test:package
       - name: Prepare a cross-package regression
         id: fixture
         env:
