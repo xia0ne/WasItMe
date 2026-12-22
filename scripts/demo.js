@@ -1,13 +1,20 @@
 import { parseArgs } from "node:util";
 import { main } from "../src/cli.js";
 import { fixture } from "./fixture.js";
+import { workspaceFixture } from "./workspace-fixture.js";
 
 const cwd = process.cwd();
 const args = process.argv.slice(2);
-const { values } = parseArgs({ args, options: { runner: { type: "string" } }, strict: false });
+const { values } = parseArgs({
+  args,
+  options: { runner: { type: "string" }, workspace: { type: "string" } },
+  strict: false,
+});
 const verify = args.includes("--verify-fix");
 const separator = args.indexOf("--");
-const useJest = values.runner === "jest" || (separator >= 0 && args[separator + 1] === "jest");
+const program = separator >= 0 ? args[separator + 1] : undefined;
+const useJest = values.runner === "jest" || program === "jest";
+const runner = useJest ? "jest" : "vitest";
 
 // Both demos run the same cases using the runner's native module format.
 const imports = useJest
@@ -32,8 +39,7 @@ const broken = declaration + " = (price, quantity) => price + quantity;";
 const control = imports + `
 test('two items at two dollars', () => expect(total(2, 2)).toBe(4));
 `;
-const repo = fixture(verify ? control : tests, useJest ? "jest" : "vitest");
-try {
+function prepareCart(repo) {
   repo.write("cart.js", verify ? broken : correct);
   repo.git("add", "cart.js");
   repo.git("commit", "--no-gpg-sign", "-qm", "Add cart");
@@ -43,10 +49,19 @@ try {
   } else {
     repo.write("math.test.js", tests + "\ntest('new discount', () => expect(10).toBe(8));");
   }
+}
+
+const repo = values.workspace
+  ? workspaceFixture(program === "pnpm" ? "pnpm" : "npm", runner, verify)
+  : fixture(verify ? control : tests, runner);
+try {
+  if (!values.workspace) prepareCart(repo);
   process.chdir(repo.cwd);
   const report = await main(["--base", "HEAD", ...args]);
   if (report?.verification) {
     process.exitCode = report.exitCode;
+  } else if (report && values.workspace) {
+    if (report.problems.length || report.failures[0]?.verdict !== "branch-only") process.exitCode = 1;
   } else if (report) {
     // The discount test is missing on HEAD unless current tests are applied.
     const verdicts = new Set(report.failures.map((test) => test.verdict));
