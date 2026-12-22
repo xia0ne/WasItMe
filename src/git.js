@@ -175,24 +175,35 @@ function cloneBaseline(root, checkout, sha) {
   execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", sha], options);
 }
 
-export async function withCheckout(sha, checkout, callback, source = process.cwd()) {
-  const root = realpathSync(git("rev-parse", "--show-toplevel"));
-  const subdir = relative(root, source);
-  if (subdir === ".." || subdir.startsWith("../"))
-    throw new Error("Working directory outside the Git root.");
-  const registered = canRegisterWorktree();
-  if (registered) git("worktree", "add", "--quiet", "--detach", checkout, sha);
-  else mkdirSync(checkout);
+export async function withCheckout(sha, checkout, callback, source = process.cwd(), options = {}) {
+  const { measure = (stage, action) => action() } = options;
+  let created = false;
+  let registered;
   try {
-    if (!registered) cloneBaseline(root, checkout, sha);
-    checkout = realpathSync(checkout);
-    const cwd = join(checkout, subdir);
-    if (!existsSync(cwd) || realpathSync(cwd) !== cwd)
-      throw new Error("Package directory missing or linked on baseline.");
-    dependencies(root, checkout, source);
+    const { root, cwd } = measure("checkout", () => {
+      const root = realpathSync(git("rev-parse", "--show-toplevel"));
+      const subdir = relative(root, source);
+      if (subdir === ".." || subdir.startsWith("../"))
+        throw new Error("Working directory outside the Git root.");
+      registered = canRegisterWorktree();
+      if (registered) git("worktree", "add", "--quiet", "--detach", checkout, sha);
+      else mkdirSync(checkout);
+      created = true;
+      if (!registered) cloneBaseline(root, checkout, sha);
+      checkout = realpathSync(checkout);
+      const cwd = join(checkout, subdir);
+      if (!existsSync(cwd) || realpathSync(cwd) !== cwd)
+        throw new Error("Package directory missing or linked on baseline.");
+      return { root, cwd };
+    });
+    measure("dependencies", () => dependencies(root, checkout, source));
     return await callback(cwd);
   } finally {
-    if (registered) git("worktree", "remove", "--force", checkout);
-    else rmSync(checkout, { recursive: true, force: true });
+    if (created) {
+      measure("cleanup", () => {
+        if (registered) git("worktree", "remove", "--force", checkout);
+        else rmSync(checkout, { recursive: true, force: true });
+      });
+    }
   }
 }

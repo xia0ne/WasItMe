@@ -19,6 +19,7 @@ const help =
   "  --only <verdicts>  Filter output by comma-separated verdicts: branch-only,\n" +
   "                     also-on-base, retry-passed, unknown (display only)\n" +
   "  --fail-on <list>   Fail on any (default) or selected verdicts, e.g. branch-only,unknown\n" +
+  "  --timings          Break down test, Git, dependency and cleanup time\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
   "  --quiet            Hide progress and summarize terminal results\n" +
   "  --no-color         Disable terminal colors\n" +
@@ -60,6 +61,7 @@ function parseOptions(args) {
       only: { type: "string" },
       "fail-on": { type: "string" },
       quiet: { type: "boolean" },
+      timings: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
       report: { type: "string" },
@@ -133,6 +135,7 @@ export async function main(argv) {
         workspace: values.workspace?.[0],
         applyTestsToBase: values["apply-tests-to-base"],
         verifyFix: values["verify-fix"],
+        timings: values.timings,
         retries: Number(values.retries),
         baseRetries: Number(values["base-retries"]),
         timeout: values.timeout && Number(values.timeout),
@@ -161,7 +164,7 @@ export async function main(argv) {
     : report;
   if (values.report) {
     try {
-      writeFileSync(values.report, render(output, true) + "\n", { flag: "wx" });
+      writeFileSync(values.report, render(output, true, { timings: values.timings }) + "\n", { flag: "wx" });
     } catch (error) {
       recordError(report, "report-write", error);
       output.exitCode = report.exitCode;
@@ -171,7 +174,9 @@ export async function main(argv) {
     for (const problem of report.problems) console.error(stripVTControlCharacters(problem));
     if (report.changeWarning) console.error(stripVTControlCharacters(report.changeWarning));
   }
-  const display = { quiet: values.quiet, verbose: values.verbose, noColor: values["no-color"] };
+  const display = {
+    quiet: values.quiet, verbose: values.verbose, timings: values.timings, noColor: values["no-color"],
+  };
   console.log(
     values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
   );

@@ -178,6 +178,16 @@ export async function analyze(command, options, tmp, log) {
   let selected = [];
   let runner;
   let operation = "workspace";
+  function measure(stage, action) {
+    if (!options.timings) return action();
+    const start = performance.now();
+    try {
+      return action();
+    } finally {
+      report.stages.push({ stage, durationMs: Math.round(performance.now() - start) });
+    }
+  }
+
   async function collect(dir, stage, targets = []) {
     const start = performance.now();
     const previous = operation;
@@ -196,7 +206,7 @@ export async function analyze(command, options, tmp, log) {
   }
 
   try {
-    const workspace = selectWorkspace(options.workspace);
+    const workspace = measure("workspace", () => selectWorkspace(options.workspace));
     if (workspace) report.workspace = workspace;
     const cwd = join(process.cwd(), workspace?.cwd ?? ".");
     operation = "initial";
@@ -235,16 +245,16 @@ export async function analyze(command, options, tmp, log) {
     if (!pending.length) return report;
 
     operation = "base-resolution";
-    const base = baselineInfo(options.base);
+    const base = measure("base-resolution", () => baselineInfo(options.base));
     report.base = base.sha;
     report.baseRef = base.ref;
     report.baseMode = options.base ? "exact" : "merge-base";
-    annotateChanges(report, selected, cwd);
+    measure("test-changes", () => annotateChanges(report, selected, cwd));
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
       pending = report.appliedTests
-        ? applyTests(dir, pending, report, cwd)
+        ? measure("apply-tests", () => applyTests(dir, pending, report, cwd))
         : pending.filter((test) => onBaseline(dir, test));
       for (let i = 0; i <= baseRetries && pending.length; i++) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
@@ -256,7 +266,7 @@ export async function analyze(command, options, tmp, log) {
       }
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
-    }, cwd);
+    }, cwd, { measure });
   } catch (error) {
     const gitOperation = ["workspace", "base-resolution", "checkout"].includes(operation);
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");

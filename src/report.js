@@ -137,7 +137,7 @@ function terminalDetails(test, { verbose, width, cwd }) {
   return lines.map((line) => "    " + line);
 }
 
-function headingLines(report, markdown, { quiet, verbose }) {
+function headingLines(report, markdown, { quiet, verbose, timings }) {
   const { failures, total, base, problems } = report;
   const failed = report.totalFailures ?? failures.length;
   const heading =
@@ -167,10 +167,10 @@ function headingLines(report, markdown, { quiet, verbose }) {
   if (report.failOn && !report.failOn.includes("any")) {
     lines.push("Fail on " + report.failOn.join(", ") + " · exit " + report.exitCode);
   }
-  if (verbose && !markdown && report.stages?.length) {
-    lines.push("", "Stage timings");
+  if ((timings || (verbose && !markdown)) && report.stages?.length) {
+    lines.push("", markdown ? "**Stage timings**" : "Stage timings");
     for (const { stage, durationMs } of report.stages) {
-      lines.push("  " + stage + "  " + elapsed(durationMs));
+      lines.push((markdown ? "- " : "  ") + format(stage) + "  " + elapsed(durationMs));
     }
   }
   if (!failed && !report.verification && !problems.length && (!quiet || markdown)) {

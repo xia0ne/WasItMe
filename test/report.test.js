@@ -43,6 +43,14 @@ test("terminal output shows changed lines, attempts and actionable error detail"
   assert.doesNotMatch(output, /extra detail|Stage timings|\x1b/);
 });
 
+test("--timings works with quiet terminal and Markdown without expanding errors", () => {
+  const output = render(report, false, { quiet: true, timings: true });
+  assert.match(output, /initial  200ms/);
+  assert.doesNotMatch(output, /extra detail|AssertionError/);
+  assert.match(render(report, true, { timings: true }), /- <code>initial<\/code>  200ms/);
+  assert.doesNotMatch(render(report, true), /Stage timings/);
+});
+
 test("verbose output includes stage and attempt timings plus changed errors", () => {
   const testCase = {
     ...failure,

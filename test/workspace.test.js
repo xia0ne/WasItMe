@@ -64,7 +64,12 @@ test("workspace paths select the right source for new regression tests and Git m
   repo.git("commit", "--no-gpg-sign", "-qm", "Inline package list");
   mkdirSync(join(repo.cwd, "packages/excluded"));
   repo.write("packages/excluded/package.json", JSON.stringify({ name: "@shop/web" }));
-  const report = run(repo.core, "--workspace=./packages/web/", "--verify-fix");
+  const report = run(repo.core, "--workspace=./packages/web/", "--verify-fix", "--timings");
+  assert.deepEqual(report.stages.map(({ stage }) => stage), [
+    "workspace", "initial", "retry-1", "base-resolution", "test-changes", "checkout",
+    "dependencies", "apply-tests", "baseline", "cleanup",
+  ]);
+  assert.ok(report.stages.every(({ durationMs }) => Number.isInteger(durationMs) && durationMs >= 0));
   assert.equal(report.exitCode, 0, JSON.stringify(report));
   assert.equal(report.workspace.cwd, "../web");
   assert.deepEqual(report.appliedTests, ["cart.test.js"]);
@@ -121,7 +126,8 @@ test("changes to sibling dependency inputs abort comparison and clean up", (t) =
   t.after(repo.cleanup);
   const before = repo.git("worktree", "list", "--porcelain");
   repo.write("packages/core/package.json", JSON.stringify({ name: "@shop/core", version: "2.0.0" }));
-  const report = run(repo.web);
+  const report = run(repo.web, "--timings");
+  assert.deepEqual(report.stages.slice(-2).map(({ stage }) => stage), ["dependencies", "cleanup"]);
   assert.equal(report.exitCode, 2);
   assert.match(report.problems[0], /packages\/core\/package.json differs/);
   assert.equal(report.failures[0].verdict, "unknown");
