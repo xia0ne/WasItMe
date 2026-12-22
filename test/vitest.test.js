@@ -69,7 +69,15 @@ test("maps Vitest 4/5 results and statuses", () => {
       { file: "tests/a.test.js", name: "math todo", status: "skipped", error: "" },
       { file: "tests/a.test.js", name: "math pending", status: "skipped", error: "" },
       { file: "tests/a.test.js", name: "math disabled", status: "skipped", error: "" },
-      { file: "tests/sub/b.test.js", name: "fails", status: "failed", error: "Error: boom" },
+      {
+        file: "tests/sub/b.test.js",
+        name: "fails",
+        status: "failed",
+        error: "Error: boom",
+        locationKind: "failure",
+        line: 1,
+        column: 1,
+      },
     ],
     problems: [],
     blockedFiles: new Set(),
@@ -86,6 +94,73 @@ test("keeps finite, nonnegative assertion durations in milliseconds", () => {
     result.tests.map((item) => item.durationMs),
     [0, 1.25, undefined, undefined, undefined, undefined],
   );
+});
+
+test("distinguishes test definitions from same-file failure frames", () => {
+  const message = [
+    "Error: boom",
+    "    at /elsewhere/tests/my file.test.ts:1:1",
+    "    at /repo/src/helper.ts:7:11",
+    "    at run (file:///repo/tests/my%20file.test.ts:42:8)",
+    "    at /repo/tests/my file.test.ts:50:3",
+  ].join("\n");
+  const tests = [
+    assertion({
+      fullName: "defined",
+      status: "failed",
+      location: { line: 40, column: 2 },
+      failureMessages: [message],
+    }),
+    assertion({
+      fullName: "fallback",
+      status: "failed",
+      location: { line: 0, column: 3 },
+      failureMessages: [message],
+    }),
+  ];
+  const file = "tests/my file.test.ts";
+  const result = parseVitest(report([suite(file, tests)]), CWD);
+  assert.deepEqual(result.tests, [
+    {
+      file,
+      name: "defined",
+      status: "failed",
+      error: "Error: boom",
+      locationKind: "definition",
+      line: 40,
+      column: 2,
+      failureLine: 42,
+    },
+    {
+      file,
+      name: "fallback",
+      status: "failed",
+      error: "Error: boom",
+      locationKind: "failure",
+      line: 42,
+      column: 8,
+    },
+  ]);
+});
+
+test("ignores unrelated, malformed and secondary error locations", () => {
+  const failed = assertion({
+    status: "failed",
+    location: { line: "3" },
+    failureMessages: [
+      [
+        "Error: see /repo/a.test.ts:1:3",
+        "    at /other/a.test.ts:2:5",
+        "    at file:///repo/%zz:5:2",
+        "    at /repo/a.test.ts:0:2",
+      ].join("\n"),
+      "Error: second\n    at /repo/a.test.ts:9:3",
+    ],
+  });
+  const result = parseVitest(report([suite("a.test.ts", [failed])]), CWD);
+  assert.equal(result.tests[0].line, undefined);
+  assert.equal(result.tests[0].error, "Error: see a.test.ts:1:3");
+  assert.deepEqual(result.problems, []);
 });
 
 test("keeps the first meaningful error and diff, stripping ANSI, stacks and cwd paths", () => {
@@ -327,6 +402,9 @@ test("normalizes Windows file paths and strips the cwd from messages", () => {
       name: "windows",
       status: "failed",
       error: "Error: boom in tests/a.test.js:2:1",
+      locationKind: "failure",
+      line: 2,
+      column: 1,
     },
   ]);
   assert.deepEqual(result.problems, []);

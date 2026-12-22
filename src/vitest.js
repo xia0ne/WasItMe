@@ -42,13 +42,49 @@ function cleanError(value, variants) {
     .trim();
 }
 
-function firstError(messages, variants) {
-  const list = Array.isArray(messages) ? messages : typeof messages === "string" ? [messages] : [];
-  for (const message of list) {
-    const cleaned = cleanError(message, variants);
-    if (cleaned) return cleaned;
+function coordinate(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function failureFrame(message, file, cwd, variants) {
+  for (const frame of stripVTControlCharacters(message).split(/\r?\n/)) {
+    const match = /^\s*(?:at|❯)\s+(?:async\s+)?(.+):(\d+):(\d+)(\)?)\s*$/.exec(frame);
+    if (!match) continue;
+    const source = match[4] ? match[1].slice(match[1].indexOf("(") + 1) : match[1];
+    const line = Number(match[2]);
+    const column = Number(match[3]);
+    if (!coordinate(line) || !coordinate(column)) continue;
+    try {
+      if (relativeFile(source, cwd, variants) === file) return { line, column };
+    } catch (error) {
+      // A malformed file URL in a stack frame need not invalidate the test report.
+      if (!source.startsWith("file://")) throw error;
+    }
   }
-  return "";
+}
+
+function failureDetails(item, file, cwd, variants) {
+  const details = { error: "" };
+  if (coordinate(item.location?.line)) {
+    details.locationKind = "definition";
+    details.line = item.location.line;
+    if (coordinate(item.location.column)) details.column = item.location.column;
+  }
+  for (const message of collectErrors(item.failureMessages)) {
+    const error = cleanError(message, variants);
+    if (!error) continue;
+    details.error = error;
+    const frame = failureFrame(message, file, cwd, variants);
+    if (frame && !details.line) {
+      details.locationKind = "failure";
+      details.line = frame.line;
+      details.column = frame.column;
+    } else if (frame && frame.line !== details.line) {
+      details.failureLine = frame.line;
+    }
+    break;
+  }
+  return details;
 }
 
 function errorSource(value) {
@@ -134,12 +170,8 @@ export function parseVitest(report, cwd) {
         continue;
       }
       if (status === "failed") suiteHasFailedTest = true;
-      const test = {
-        file,
-        name,
-        status,
-        error: status === "failed" ? firstError(item.failureMessages, variants) : "",
-      };
+      const test = { file, name, status, error: "" };
+      if (status === "failed") Object.assign(test, failureDetails(item, file, root, variants));
       if (Number.isFinite(item.duration) && item.duration >= 0) test.durationMs = item.duration;
       tests.push(test);
 
