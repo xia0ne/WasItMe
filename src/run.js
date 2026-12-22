@@ -105,6 +105,7 @@ async function waitForRunner(child, timeoutSeconds) {
       : runnerError("timeout", "Tests timed out after " + timeoutSeconds + "s");
     signalGroup("SIGTERM");
     forceTimer = setTimeout(() => {
+      forceTimer = undefined;
       signalGroup("SIGKILL");
       // A detached descendant can keep the runner's output pipes open after it exits.
       child.stdout.destroy();
@@ -118,8 +119,8 @@ async function waitForRunner(child, timeoutSeconds) {
   try {
     const [code, signal] = await once(child, "close");
     if (stopped) {
-      // A package manager can exit before its workers, even if they closed their pipes.
-      signalGroup("SIGKILL");
+      // If the launcher closed before the grace period, stop any remaining workers once.
+      if (forceTimer) signalGroup("SIGKILL");
       throw stopped;
     }
     if (signal) throw runnerError("interrupted", "Tests terminated by " + signal);
