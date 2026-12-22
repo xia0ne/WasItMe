@@ -11,6 +11,7 @@ const help =
   "  wasitme [options] [-- vitest run | npm test | pnpm test | yarn test]\n\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --retries <n>      Retry failing files 1–5 times (default: 1)\n" +
+  "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
   "  --json             Print a machine-readable report\n" +
   "  --markdown         Print a pull request summary\n" +
   "  --report <path>    Also save Markdown to a file\n" +
@@ -25,6 +26,7 @@ async function main(argv) {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
       retries: { type: "string", default: "1" },
+      "base-retries": { type: "string", default: "0" },
       report: { type: "string" },
       json: { type: "boolean" },
       markdown: { type: "boolean" },
@@ -36,12 +38,17 @@ async function main(argv) {
   }
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
+  if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
   const tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
   try {
     const command = split < 0 ? [] : argv.slice(split + 1);
     const report = await analyze(
       command,
-      { ...values, retries: Number(values.retries) },
+      {
+        base: values.base,
+        retries: Number(values.retries),
+        baseRetries: Number(values["base-retries"]),
+      },
       tmp,
       console.error,
     );

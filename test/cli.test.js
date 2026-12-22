@@ -35,6 +35,8 @@ test("checks the same failing tests without disturbing uncommitted edits or leav
   const report = JSON.parse(result.stdout);
   assert.equal(report.base, repo.git("rev-parse", "main"));
   assert.equal(report.failures[0].verdict, "branch-only");
+  assert.equal(report.failures[0].runs.base.length, 1);
+  assert.ok(Number.isFinite(report.failures[0].runs.current[0].durationMs));
   assert.equal(repo.git("diff"), edits);
   assert.equal(repo.git("worktree", "list", "--porcelain"), before);
 });
@@ -184,4 +186,91 @@ test("an incomplete Markdown report keeps diagnostics on stderr and omits runner
   assert.equal(result.status, 2);
   assert.doesNotMatch(result.stdout, /local detail/);
   assert.match(result.stderr, /local detail/);
+});
+
+test("baseline retries require consistent statuses and errors across all attempts", (t) => {
+  const repo = fixture(
+    green + `
+    import { appendFileSync, readFileSync } from 'node:fs';
+    appendFileSync('visits', 'x');
+    const visit = readFileSync('visits', 'utf8').length;
+    test('old', () => { throw Error('old'); });
+    test('pass then fail', () => { if (visit > 1) throw Error('broken'); });
+    test('fail then pass', () => { if (visit === 1) throw Error('broken'); });
+    test('changing', () => { throw Error(visit === 1 ? 'broken' : 'changed'); });
+    test.skipIf(visit === 2)('skips', () => {});
+    if (visit === 1) test('disappears', () => {});`,
+  );
+  t.after(repo.cleanup);
+  repo.write(
+    "math.test.js",
+    green.replace("expect(4)", "expect(5)") + `
+    test('old', () => { throw Error('old'); });
+    for (const name of ['pass then fail', 'fail then pass', 'changing', 'skips', 'disappears']) {
+      test(name, () => { throw Error('broken'); });
+    }`,
+  );
+  const before = repo.git("worktree", "list", "--porcelain");
+  const result = run(repo, "--base-retries", "2");
+  assert.equal(result.status, 2, result.stderr);
+  const { failures, stages, problems } = JSON.parse(result.stdout);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    stages.map((s) => s.stage),
+    ["initial", "retry-1", "baseline", "baseline-1", "baseline-2"],
+  );
+  assert.ok(stages.every((s) => Number.isFinite(s.durationMs) && s.durationMs >= 0));
+  const byName = Object.fromEntries(failures.map((f) => [f.name, f]));
+  assert.equal(byName.total.verdict, "branch-only");
+  assert.equal(byName.old.verdict, "also-on-base");
+  assert.deepEqual(
+    byName.total.runs.base.map((r) => r.status),
+    ["passed", "passed", "passed"],
+  );
+  assert.deepEqual(
+    byName.old.runs.current.map((r) => r.error),
+    ["Error: old", "Error: old"],
+  );
+  for (const name of ["pass then fail", "fail then pass", "changing"]) {
+    assert.equal(byName[name].verdict, "unknown");
+    assert.equal(byName[name].reasonCode, "base-unstable");
+  }
+  assert.equal(byName.changing.runs.base[1].error, "Error: changed");
+  assert.equal(byName.skips.reasonCode, "base-skipped");
+  assert.equal(byName.disappears.reasonCode, "base-missing");
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+});
+
+test("a changed failure on retry preserves both errors and skips the baseline", (t) => {
+  const repo = fixture(`
+    import { test } from 'vitest';
+    import { existsSync, writeFileSync } from 'node:fs';
+    test('changes', () => {
+      const message = existsSync('flag') ? 'second' : 'first';
+      writeFileSync('flag', '');
+      throw Error(message);
+    });`);
+  t.after(repo.cleanup);
+  const result = run(repo, "--base", "invalid");
+  assert.equal(result.status, 2, result.stderr);
+  const { failures, base, problems } = JSON.parse(result.stdout);
+  const [failure] = failures;
+  assert.equal(base, null);
+  assert.deepEqual(problems, []);
+  assert.equal(failure.reasonCode, "retry-changed");
+  assert.deepEqual(
+    failure.runs.current.map((r) => r.error),
+    ["Error: first", "Error: second"],
+  );
+  assert.deepEqual(failure.runs.base, []);
+});
+
+test("rejects invalid baseline retry counts before starting Vitest", () => {
+  for (const value of ["-1", "6", "1.5"]) {
+    const result = spawnSync(process.execPath, [cli, "--base-retries=" + value], {
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--base-retries must be/);
+  }
 });

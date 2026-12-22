@@ -15,75 +15,123 @@ function index(tests) {
   return byName;
 }
 
+function attempt(test) {
+  return {
+    status: test?.status ?? "missing",
+    error: test?.error || null,
+    durationMs: test?.durationMs ?? null,
+  };
+}
+
+function inconclusive(test, code, reason) {
+  test.reasonCode = code;
+  test.reason = reason;
+}
+
+function checkRetry(test, match) {
+  const retry = attempt(match);
+  test.runs.current.push(retry);
+  test.retries.push(retry.status);
+  if (retry.status === "passed") test.verdict = "retry-passed";
+  else if (!match) inconclusive(test, "retry-missing", "Missing on retry");
+  else if (match.status === "skipped") inconclusive(test, "retry-skipped", "Skipped on retry");
+  else if (match.error !== test.error) {
+    inconclusive(test, "retry-changed", "Different failure on retry");
+  } else return true;
+  return false;
+}
+
+function recordBaseline(test, match) {
+  const observation = attempt(match);
+  test.runs.base.push(observation);
+  test.baseStatus ??= observation.status;
+  if (!match) inconclusive(test, "base-missing", "Missing on baseline");
+  else if (match.status === "skipped") inconclusive(test, "base-skipped", "Skipped on baseline");
+  else return true;
+  return false;
+}
+
+function checkBaseline(test) {
+  const [first, ...rest] = test.runs.base;
+  if (rest.some((run) => run.status !== first.status || run.error !== first.error)) {
+    inconclusive(test, "base-unstable", "Inconsistent results on baseline");
+  } else if (first.status === "passed") {
+    test.verdict = "branch-only";
+  } else if (!test.error || !first.error) {
+    inconclusive(test, "missing-error", "Missing failure message");
+  } else if (first.error === test.error) {
+    test.verdict = "also-on-base";
+  } else {
+    inconclusive(test, "base-changed", "Different failure on baseline");
+    test.baseError = first.error;
+  }
+}
+
 export async function analyze(command, options, tmp, log) {
   const cwd = process.cwd();
-  log("Running tests…");
-  let first;
-  try {
-    first = await run(command, cwd, join(tmp, "initial.json"));
-  } catch (error) {
-    return { total: 0, base: null, failures: [], problems: [error.message] };
+  const { retries, baseRetries = 0 } = options;
+  const report = { total: 0, base: null, failures: [], problems: [], stages: [] };
+  async function collect(dir, stage, selected = []) {
+    const start = performance.now();
+    try {
+      const result = await run(command, dir, join(tmp, stage + ".json"), files(selected));
+      for (const problem of result.problems) {
+        report.problems.push(stage === "initial" ? problem : stage + ": " + problem);
+      }
+      return result;
+    } catch (error) {
+      if (stage === "initial") throw error;
+      throw new Error(stage + ": " + error.message, { cause: error });
+    } finally {
+      report.stages.push({ stage, durationMs: Math.round(performance.now() - start) });
+    }
   }
-  const failures = first.tests
-    .filter((t) => t.status === "failed")
-    .map((t) => ({
-      file: t.file,
-      name: t.name,
-      error: t.error,
-      verdict: "unknown",
-      retries: [],
-      baseStatus: null,
-    }));
-  const report = { total: first.tests.length, base: null, failures, problems: first.problems };
-  if (!failures.length || first.problems.length) return report;
-  const original = index(first.tests);
-  let pending = failures.filter((t) => original.get(key(t)));
-  async function collect(dir, stage) {
-    const result = await run(command, dir, join(tmp, stage + ".json"), files(pending));
-    if (result.problems.length) throw new Error(stage + ": " + result.problems.join("; "));
-    return index(result.tests);
-  }
+
   try {
-    for (let i = 1; i <= options.retries && pending.length; i++) {
+    log("Running tests…");
+    const first = await collect(cwd, "initial");
+    report.total = first.tests.length;
+    report.failures = first.tests
+      .filter((t) => t.status === "failed")
+      .map((t) => ({
+        file: t.file,
+        name: t.name,
+        error: t.error,
+        verdict: "unknown",
+        retries: [],
+        baseStatus: null,
+        runs: { current: [attempt(t)], base: [] },
+      }));
+    if (!report.failures.length || first.problems.length) return report;
+    let pending = report.failures;
+    for (let i = 1; i <= retries && pending.length; i++) {
       log("Retry " + i + ": " + pending.length + " failing test(s)…");
-      const retry = await collect(cwd, "retry-" + i);
-      pending = pending.filter((t) => {
-        const match = retry.get(key(t));
-        t.retries.push(match?.status ?? "missing");
-        if (match?.status === "passed") t.verdict = "retry-passed";
-        else if (!match) t.reason = "Missing on retry";
-        else if (match.status === "skipped") t.reason = "Skipped on retry";
-        else if (match.error !== t.error) t.reason = "Different failure on retry";
-        else return true;
+      const retry = await collect(cwd, "retry-" + i, pending);
+      if (retry.problems.length) return report;
+      const matches = index(retry.tests);
+      pending = pending.filter((test) => checkRetry(test, matches.get(key(test))));
+    }
+    if (!pending.length) return report;
+
+    report.base = baseline(options.base);
+    log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
+    await withCheckout(report.base, join(tmp, "base"), async (dir) => {
+      pending = pending.filter((test) => {
+        if (existsSync(join(dir, test.file))) return true;
+        test.baseStatus = "missing";
+        inconclusive(test, "base-missing", "Missing on baseline");
         return false;
       });
-    }
-    if (pending.length) {
-      report.base = baseline(options.base);
-      log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
-      const base = await withCheckout(report.base, join(tmp, "base"), (dir) => {
-        pending = pending.filter((t) => {
-          if (existsSync(join(dir, t.file))) return true;
-          t.baseStatus = "missing";
-          t.reason = "Missing on baseline";
-          return false;
-        });
-        return pending.length ? collect(dir, "baseline") : new Map();
-      });
-      for (const t of pending) {
-        const match = base.get(key(t));
-        t.baseStatus = match?.status ?? "missing";
-        if (!match) t.reason = "Missing on baseline";
-        else if (match.status === "skipped") t.reason = "Skipped on baseline";
-        else if (match.status === "passed") t.verdict = "branch-only";
-        else if (!t.error || !match.error) t.reason = "Missing failure message";
-        else if (match.error === t.error) t.verdict = "also-on-base";
-        else {
-          t.reason = "Different failure on baseline";
-          t.baseError = match.error;
-        }
+      for (let i = 0; i <= baseRetries && pending.length; i++) {
+        if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
+        const result = await collect(dir, i ? "baseline-" + i : "baseline", pending);
+        if (result.problems.length) return;
+        const matches = index(result.tests);
+        pending = pending.filter((test) => recordBaseline(test, matches.get(key(test))));
       }
-    }
+      // A later run can invalidate an apparent pass or matching failure.
+      for (const test of pending) checkBaseline(test);
+    });
   } catch (error) {
     report.problems.push(error.message);
   }
