@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WasItMe project defaults",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "pattern": "\\S" },
+    "runner": {
+      "type": "string",
+      "enum": ["vitest", "jest"],
+      "description": "Test runner for direct invocations or package scripts."
+    },
+    "base": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Exact local Git revision. Omit to compare with the merge base."
+    },
+    "retries": {
+      "type": "integer", "minimum": 1, "maximum": 5, "default": 1,
+      "description": "Retry count for the current working tree."
+    },
+    "baseRetries": {
+      "type": "integer", "minimum": 0, "maximum": 5, "default": 0,
+      "description": "Additional runs on the baseline."
+    },
+    "timeout": {
+      "type": "integer", "minimum": 1, "maximum": 2147483,
+      "description": "Timeout in seconds for each runner invocation. Omit for unlimited."
+    },
+    "failOn": {
+      "type": "string",
+      "default": "any",
+      "pattern": "^(?:any|\\s*(?:branch-only|also-on-base|retry-passed|unknown)(?:\\s*,\\s*(?:branch-only|also-on-base|retry-passed|unknown))*\\s*)$",
+      "examples": ["any", "branch-only", "branch-only,unknown"],
+      "description": "Failure verdicts that block the run. Ignored in verification mode."
+    }
+  }
+}

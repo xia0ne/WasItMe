@@ -3,15 +3,27 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import Ajv from "ajv/dist/2020.js";
+import schema from "../docs/report.schema.json" with { type: "json" };
 import { cli, fixture } from "../scripts/fixture.js";
 
+const validate = new Ajv().compile(schema);
 const green = "import { test, expect } from 'vitest'; test('total', () => expect(4).toBe(4));";
 function run(repo, ...args) {
-  return spawnSync(process.execPath, [cli, "--json", ...args], {
+  const result = spawnSync(process.execPath, [cli, "--json", ...args], {
     cwd: repo.cwd,
     encoding: "utf8",
     timeout: 45000,
   });
+  assert.ifError(result.error);
+  const report = JSON.parse(result.stdout);
+  assert.ok(validate(report), JSON.stringify(validate.errors));
+  assert.equal(report.exitCode, result.status);
+  const summary = report.summary;
+  assert.equal(summary.total, report.total);
+  assert.equal(summary.failed, report.totalFailures ?? report.failures.length);
+  assert.equal(summary.failed, summary.branchOnly + summary.alsoOnBase + summary.retryPassed + summary.inconclusive);
+  return result;
 }
 
 test("a green npm test run does not need a valid base", (t) => {

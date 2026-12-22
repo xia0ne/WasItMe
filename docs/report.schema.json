@@ -103,10 +103,12 @@
       }
     },
     "failure": {
+      "type": "object",
       "$ref": "#/$defs/comparison",
       "properties": { "verdict": { "$ref": "#/$defs/verdict" } }
     },
     "verification": {
+      "type": "object",
       "$ref": "#/$defs/comparison",
       "properties": {
         "verdict": {
@@ -138,7 +140,7 @@
           "type": "object",
           "required": ["current", "base"],
           "properties": {
-            "current": { "$ref": "#/$defs/attempts", "minItems": 1 },
+            "current": { "type": "array", "$ref": "#/$defs/attempts", "minItems": 1 },
             "base": { "$ref": "#/$defs/attempts" }
           }
         }

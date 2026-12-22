@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findGitRoot } from "./workspace.js";
+import schema from "../docs/config.schema.json" with { type: "json" };
 
 const filename = "wasitme.config.json";
-const fields = new Set(["runner", "base", "retries", "baseRetries", "timeout", "failOn"]);
 
 export function projectDefaults(values, program) {
   const root = findGitRoot();
@@ -19,11 +19,15 @@ export function projectDefaults(values, program) {
     throw new Error(filename + " must be a JSON object.");
   }
   for (const [key, value] of Object.entries(config)) {
-    if (!fields.has(key)) throw new Error(filename + ": unknown option " + key);
-    if (["retries", "baseRetries", "timeout"].includes(key)) {
-      if (!Number.isInteger(value)) throw new Error(filename + ": expected an integer for " + key);
-    } else if (typeof value !== "string" || !value.trim()) {
-      throw new Error(filename + ": expected a nonempty string for " + key);
+    if (!Object.hasOwn(schema.properties, key)) throw new Error(filename + ": unknown option " + key);
+    const field = schema.properties[key];
+    if (field.type === "integer") {
+      if (!Number.isInteger(value) || value < field.minimum || value > field.maximum) {
+        throw new Error(filename + ": " + key + " must be an integer from " + field.minimum + " to " + field.maximum);
+      }
+    } else if (typeof value !== "string" || (field.enum && !field.enum.includes(value)) ||
+        (field.pattern && !new RegExp(field.pattern, "u").test(value))) {
+      throw new Error(filename + ": invalid " + key + ". " + (field.description ?? "Expected a schema path."));
     }
   }
   if (program !== "jest" && program !== "vitest") values.runner ??= config.runner;
@@ -32,4 +36,5 @@ export function projectDefaults(values, program) {
   if (config.baseRetries !== undefined) values["base-retries"] ??= String(config.baseRetries);
   if (config.timeout !== undefined) values.timeout ??= String(config.timeout);
   if (!values["verify-fix"]) values["fail-on"] ??= config.failOn;
+  return filename;
 }

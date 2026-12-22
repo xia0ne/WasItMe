@@ -13,6 +13,7 @@
     "src",
     "docs/demo.svg",
     "docs/hero.svg",
+    "docs/config.schema.json",
     "docs/report.schema.json",
     "skills/wasitme/SKILL.md",
     "README_CN.md",
@@ -27,7 +28,9 @@
     "bench": "node scripts/bench.js"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
     "jest": "30.5.2",
+    "pnpm": "10.34.10",
     "vitest": "4.1.12"
   }
 }
