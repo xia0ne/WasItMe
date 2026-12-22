@@ -361,3 +361,45 @@ test("suite failures during retries and baseline checks only block the affected 
   assert.equal(byFile["retry.test.js"].reasonCode, "suite-error");
   assert.equal(byFile["base.test.js"].reasonCode, "suite-error");
 });
+
+test("--only filters JSON and saved Markdown while hidden unknowns still exit 2", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write(
+    "math.test.js",
+    green.replace("expect(4)", "expect(5)") + "test('new tax', () => { throw Error('new'); });",
+  );
+  const result = run(repo, "--quiet", "--only", "branch-only,retry-passed", "--report", "out.md");
+  assert.equal(result.status, 2, result.stdout);
+  assert.equal(result.stderr, "");
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.totalFailures, 2);
+  assert.deepEqual(report.failures.map((item) => item.name), ["total"]);
+  const markdown = readFileSync(join(repo.cwd, "out.md"), "utf8");
+  assert.match(markdown, /Showing 1 of 2/);
+  assert.match(markdown, /math\.test\.js:1/);
+  assert.doesNotMatch(markdown, /new tax|AssertionError/);
+});
+
+test("quiet terminal mode keeps the verdict counts and suppresses details and progress", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  const result = spawnSync(process.execPath, [cli, "--quiet", "--no-color"], {
+    cwd: repo.cwd,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /Branch only  1/);
+  assert.doesNotMatch(result.stdout, /\x1b|math\.test|AssertionError|Rerun/);
+});
+
+test("invalid report options fail before launching Vitest", () => {
+  for (const args of [["--only=constructor"], ["--only=unknown,"], ["--verbose", "--quiet"]]) {
+    const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--only expects|Choose --quiet or --verbose/);
+    assert.doesNotMatch(result.stderr, /Running tests/);
+  }
+});

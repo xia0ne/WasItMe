@@ -1,0 +1,96 @@
+import { parseArgs, stripVTControlCharacters } from "node:util";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { analyze } from "./analyze.js";
+import { parseOnly, render } from "./report.js";
+
+const help =
+  "WasItMe · Check Vitest failures against Git\n\n" +
+  "  wasitme [options] [-- vitest run | npm test | pnpm test | yarn test]\n\n" +
+  "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
+  "  --retries <n>      Retry failing files 1–5 times (default: 1)\n" +
+  "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
+  "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
+  "  --only <verdicts>  Filter output by comma-separated verdicts: branch-only,\n" +
+  "                     also-on-base, retry-passed, unknown (exit code uses all)\n" +
+  "  --verbose          Show stage timings and full errors in the terminal\n" +
+  "  --quiet            Hide progress and summarize terminal results\n" +
+  "  --no-color         Disable terminal colors\n" +
+  "  --json             Print a machine-readable report\n" +
+  "  --markdown         Print a pull request summary\n" +
+  "  --report <path>    Also save Markdown to a file\n" +
+  "  -h, --help         Show help\n\n" +
+  "Exit: 0 green, 1 initial failures, 2 incomplete analysis or usage error.";
+
+export async function main(argv) {
+  const split = argv.indexOf("--");
+  const { values } = parseArgs({
+    args: split < 0 ? argv : argv.slice(0, split),
+    options: {
+      help: { type: "boolean", short: "h" },
+      base: { type: "string" },
+      retries: { type: "string", default: "1" },
+      "base-retries": { type: "string", default: "0" },
+      timeout: { type: "string" },
+      only: { type: "string" },
+      quiet: { type: "boolean" },
+      verbose: { type: "boolean" },
+      "no-color": { type: "boolean" },
+      report: { type: "string" },
+      json: { type: "boolean" },
+      markdown: { type: "boolean" },
+    },
+  });
+  if (values.help) {
+    console.log(help);
+    return;
+  }
+  if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
+  if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
+  const only = parseOnly(values.only);
+  if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
+  if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
+  // Node's timers accept at most 2^31 - 1 milliseconds.
+  if (
+    values.timeout !== undefined &&
+    (!/^[1-9]\d*$/.test(values.timeout) || Number(values.timeout) > 2147483)
+  ) {
+    throw new Error("--timeout must be an integer from 1 to 2147483 seconds.");
+  }
+  const tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
+  try {
+    const command = split < 0 ? [] : argv.slice(split + 1);
+    const report = await analyze(
+      command,
+      {
+        base: values.base,
+        retries: Number(values.retries),
+        baseRetries: Number(values["base-retries"]),
+        timeout: values.timeout && Number(values.timeout),
+      },
+      tmp,
+      values.quiet ? () => {} : console.error,
+    );
+    const output = only
+      ? {
+          ...report,
+          only,
+          totalFailures: report.failures.length,
+          failures: report.failures.filter((test) => only.includes(test.verdict)),
+        }
+      : report;
+    if (values.report) writeFileSync(values.report, render(output, true) + "\n", { flag: "wx" });
+    if (values.markdown) {
+      for (const problem of report.problems) console.error(stripVTControlCharacters(problem));
+      if (report.changeWarning) console.error(stripVTControlCharacters(report.changeWarning));
+    }
+    const display = { quiet: values.quiet, verbose: values.verbose, noColor: values["no-color"] };
+    console.log(
+      values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
+    );
+    return report;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
