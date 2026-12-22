@@ -82,14 +82,22 @@ function mapStatus(status) {
 }
 
 export function parseVitest(report, cwd) {
-  const tests = [];
-  const problems = [];
+  const result = { tests: [], problems: [], blockedFiles: new Set(), globalProblem: false };
+  const { tests, problems, blockedFiles } = result;
+
+  function problem(message, file) {
+    problems.push(message);
+    if (file) blockedFiles.add(file);
+    else result.globalProblem = true;
+  }
 
   if (!report || typeof report !== "object" || Array.isArray(report)) {
-    return { tests, problems: ["Invalid Vitest report: expected an object"] };
+    problem("Invalid Vitest report: expected an object");
+    return result;
   }
   if (!Array.isArray(report.testResults)) {
-    return { tests, problems: ["Invalid Vitest report: missing testResults array"] };
+    problem("Invalid Vitest report: missing testResults array");
+    return result;
   }
 
   const root = typeof cwd === "string" ? cwd : "";
@@ -98,51 +106,48 @@ export function parseVitest(report, cwd) {
   const reportedDuplicates = new Set();
 
   for (const suite of report.testResults) {
-    if (
-      !suite ||
-      typeof suite !== "object" ||
-      Array.isArray(suite) ||
-      typeof suite.name !== "string" ||
-      !Array.isArray(suite.assertionResults)
-    ) {
-      const label =
-        suite && typeof suite === "object" && typeof suite.name === "string"
-          ? suite.name
-          : "(missing name)";
-      problems.push(`Invalid Vitest suite result: ${label}`);
+    if (typeof suite?.name !== "string" || !suite.name) {
+      problem("Invalid Vitest suite result: (missing name)");
       continue;
     }
 
     const file = relativeFile(suite.name, root, variants);
+    if (!Array.isArray(suite.assertionResults)) {
+      problem(`Invalid Vitest suite result: ${suite.name}`, file);
+      continue;
+    }
     let suiteHasFailedTest = false;
 
     for (const item of suite.assertionResults) {
       if (!item || typeof item !== "object" || Array.isArray(item)) {
-        problems.push(`Invalid test result in ${file || suite.name}`);
+        problem(`Invalid test result in ${file || suite.name}`, file);
         continue;
       }
       const name = testName(item);
       if (!name) {
-        problems.push(`Invalid test result in ${file || suite.name}: missing fullName`);
+        problem(`Invalid test result in ${file || suite.name}: missing fullName`, file);
         continue;
       }
       const status = mapStatus(item.status);
       if (!status) {
-        problems.push(`Unknown test status "${String(item.status)}" in ${file}: ${name}`);
+        problem(`Unknown test status "${String(item.status)}" in ${file}: ${name}`, file);
         continue;
       }
       if (status === "failed") suiteHasFailedTest = true;
-      tests.push({
+      const test = {
         file,
         name,
         status,
         error: status === "failed" ? firstError(item.failureMessages, variants) : "",
-      });
+      };
+      if (Number.isFinite(item.duration) && item.duration >= 0) test.durationMs = item.duration;
+      tests.push(test);
 
       const key = `${file}\0${name}`;
       if (seen.has(key)) {
         if (!reportedDuplicates.has(key)) {
           reportedDuplicates.add(key);
+          // Only this identity is ambiguous. Other tests in the file can still be compared.
           problems.push(`Duplicate test name in ${file}: ${name}`);
         }
       } else {
@@ -151,27 +156,29 @@ export function parseVitest(report, cwd) {
     }
 
     const suiteMessage = cleanError(suite.message, variants);
-    if (suite.status === "failed") {
-      if (suiteMessage) problems.push(`Suite failed: ${file}${file ? ": " : ""}${suiteMessage}`);
-      else if (!suiteHasFailedTest) problems.push(`Suite failed: ${file}`);
-    } else if (suiteMessage) {
-      problems.push(`Suite reported an error: ${file}${file ? ": " : ""}${suiteMessage}`);
+    if (suiteMessage) {
+      const label = suite.status === "failed" ? "Suite failed" : "Suite reported an error";
+      problem(`${label}: ${file}: ${suiteMessage}`, file);
+    } else if (suite.status === "failed" && !suiteHasFailedTest) {
+      problem(`Suite failed: ${file}`, file);
     }
   }
 
   const rawUnhandled = [...collectErrors(report.unhandledErrors), ...collectErrors(report.errors)];
   for (const entry of rawUnhandled) {
     const message = cleanError(errorSource(entry), variants);
-    problems.push(message ? `Unhandled error: ${message}` : "Unhandled error in Vitest run");
+    problem(message ? `Unhandled error: ${message}` : "Unhandled error in Vitest run");
   }
 
   const hasFailedTest = tests.some((item) => item.status === "failed");
   const reportedFailed = typeof report.numFailedTests === "number" && report.numFailedTests > 0;
   if (reportedFailed && !hasFailedTest) {
-    problems.push(`Vitest reported ${report.numFailedTests} failed test(s) but none were found`);
-  } else if (report.success === false && !hasFailedTest && problems.length === 0) {
-    problems.push("Vitest reported failure without a failed test");
+    problem(`Vitest reported ${report.numFailedTests} failed test(s) but none were found`);
+  } else if (
+    report.success === false && !hasFailedTest && !blockedFiles.size && !result.globalProblem
+  ) {
+    problem("Vitest reported failure without a failed test");
   }
 
-  return { tests, problems };
+  return result;
 }

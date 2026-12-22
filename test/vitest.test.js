@@ -72,7 +72,20 @@ test("maps Vitest 4/5 results and statuses", () => {
       { file: "tests/sub/b.test.js", name: "fails", status: "failed", error: "Error: boom" },
     ],
     problems: [],
+    blockedFiles: new Set(),
+    globalProblem: false,
   });
+});
+
+test("keeps finite, nonnegative assertion durations in milliseconds", () => {
+  const assertions = [0, 1.25, null, -1, Infinity, "1"].map((duration, index) =>
+    assertion({ fullName: String(index), duration }),
+  );
+  const result = parseVitest(report([suite("tests/a.test.js", assertions)]), CWD);
+  assert.deepEqual(
+    result.tests.map((item) => item.durationMs),
+    [0, 1.25, undefined, undefined, undefined, undefined],
+  );
 });
 
 test("keeps the first meaningful error and diff, stripping ANSI, stacks and cwd paths", () => {
@@ -167,6 +180,28 @@ test("reports suite load, beforeAll and afterAll failures as problems", () => {
     "Suite failed: tests/beforeall.test.js",
     "Suite failed: tests/afterall.test.js: after all exploded",
   ]);
+  assert.deepEqual(
+    result.blockedFiles,
+    new Set(["tests/load.test.js", "tests/beforeall.test.js", "tests/afterall.test.js"]),
+  );
+  assert.equal(result.globalProblem, false);
+});
+
+test("isolates suite errors even when the file also contains a failed assertion", () => {
+  const failed = assertion({ status: "failed", failureMessages: ["Error: boom"] });
+  const result = parseVitest(
+    report(
+      [
+        suite("broken.test.js", [failed], { status: "failed", message: "cleanup failed" }),
+        suite("valid.test.js", [failed], { status: "failed" }),
+      ],
+      { success: false },
+    ),
+    CWD,
+  );
+  assert.deepEqual(result.problems, ["Suite failed: broken.test.js: cleanup failed"]);
+  assert.deepEqual(result.blockedFiles, new Set(["broken.test.js"]));
+  assert.equal(result.globalProblem, false);
 });
 
 test("reports unhandled errors and failed runs with no failed test", () => {
@@ -188,22 +223,31 @@ test("reports unhandled errors and failed runs with no failed test", () => {
     "Unhandled error: Error: unhandled rejection boom",
     "Unhandled error: raw failure at tests/a.test.js",
   ]);
+  assert.equal(result.globalProblem, true);
 
   assert.deepEqual(parseVitest(report([], { success: false }), CWD), {
     tests: [],
     problems: ["Vitest reported failure without a failed test"],
+    blockedFiles: new Set(),
+    globalProblem: true,
   });
-  assert.deepEqual(parseVitest(report([], { success: true }), CWD), { tests: [], problems: [] });
+  assert.deepEqual(parseVitest(report([], { success: true }), CWD), {
+    tests: [],
+    problems: [],
+    blockedFiles: new Set(),
+    globalProblem: false,
+  });
 });
 
 test("reports invalid reports and entries without throwing", () => {
   assert.match(parseVitest(null, CWD).problems[0], /Invalid Vitest report/);
   assert.match(parseVitest({}, CWD).problems[0], /testResults/);
   assert.match(parseVitest({ testResults: "bad" }, CWD).problems[0], /testResults/);
+  assert.equal(parseVitest(report([null]), CWD).globalProblem, true);
 
   const result = parseVitest(
     report([
-      null,
+      { name: "/repo/tests/b.test.js" },
       suite("tests/a.test.js", [
         null,
         assertion({ fullName: "unknown status", status: "mystery" }),
@@ -216,6 +260,8 @@ test("reports invalid reports and entries without throwing", () => {
     { file: "tests/a.test.js", name: "valid", status: "passed", error: "" },
   ]);
   assert.equal(result.problems.length, 3);
+  assert.deepEqual(result.blockedFiles, new Set(["tests/a.test.js", "tests/b.test.js"]));
+  assert.equal(result.globalProblem, false);
 });
 
 test("flags duplicate names in one file or across projects, not across files", () => {
@@ -240,6 +286,8 @@ test("flags duplicate names in one file or across projects, not across files", (
   );
 
   assert.equal(result.tests.length, 5);
+  assert.equal(result.globalProblem, false);
+  assert.equal(result.blockedFiles.size, 0);
   assert.deepEqual(result.problems, [
     "Duplicate test name in tests/a.test.js: same name",
     "Duplicate test name in tests/shared.test.js: project shared",
