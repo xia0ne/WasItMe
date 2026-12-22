@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze } from "./analyze.js";
-import { parseOnly, render } from "./report.js";
+import { parseVerdicts, render } from "./report.js";
 
 const help =
   "WasItMe · Check Vitest failures against Git\n\n" +
@@ -13,7 +13,8 @@ const help =
   "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
   "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
   "  --only <verdicts>  Filter output by comma-separated verdicts: branch-only,\n" +
-  "                     also-on-base, retry-passed, unknown (exit code uses all)\n" +
+  "                     also-on-base, retry-passed, unknown (display only)\n" +
+  "  --fail-on <list>   Fail on any (default) or selected verdicts, e.g. branch-only,unknown\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
   "  --quiet            Hide progress and summarize terminal results\n" +
   "  --no-color         Disable terminal colors\n" +
@@ -21,7 +22,16 @@ const help =
   "  --markdown         Print a pull request summary\n" +
   "  --report <path>    Also save Markdown to a file\n" +
   "  -h, --help         Show help\n\n" +
-  "Exit: 0 green, 1 initial failures, 2 incomplete analysis or usage error.";
+  "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.";
+
+function exitCode(report, failOn) {
+  if (report.problems.length) return 2;
+  const selected = report.failures.filter(
+    (test) => failOn.includes("any") || failOn.includes(test.verdict),
+  );
+  if (selected.some((test) => test.verdict === "unknown")) return 2;
+  return selected.length ? 1 : 0;
+}
 
 export async function main(argv) {
   const split = argv.indexOf("--");
@@ -34,6 +44,7 @@ export async function main(argv) {
       "base-retries": { type: "string", default: "0" },
       timeout: { type: "string" },
       only: { type: "string" },
+      "fail-on": { type: "string", default: "any" },
       quiet: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
@@ -48,7 +59,9 @@ export async function main(argv) {
   }
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
-  const only = parseOnly(values.only);
+  const only = parseVerdicts(values.only, "--only");
+  const failOn =
+    values["fail-on"] === "any" ? ["any"] : parseVerdicts(values["fail-on"], "--fail-on");
   if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
   if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
   // Node's timers accept at most 2^31 - 1 milliseconds.
@@ -72,6 +85,8 @@ export async function main(argv) {
       tmp,
       values.quiet ? () => {} : console.error,
     );
+    report.failOn = failOn;
+    report.exitCode = exitCode(report, failOn);
     const output = only
       ? {
           ...report,

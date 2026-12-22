@@ -403,3 +403,42 @@ test("invalid report options fail before launching Vitest", () => {
     assert.doesNotMatch(result.stderr, /Running tests/);
   }
 });
+
+test("--fail-on gates on the full run even when the display hides matching tests", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write(
+    "math.test.js",
+    green.replace("expect(4)", "expect(5)") + "test('new', () => { throw Error('no base'); });",
+  );
+  const result = run(repo, "--only", "unknown", "--fail-on", "branch-only");
+  assert.equal(result.status, 1, result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.exitCode, 1);
+  assert.deepEqual(report.failOn, ["branch-only"]);
+  assert.deepEqual(report.failures.map((item) => item.verdict), ["unknown"]);
+  const strict = run(repo, "--fail-on=branch-only,unknown");
+  assert.equal(strict.status, 2, strict.stdout);
+});
+
+test("--fail-on can accept existing failures but cannot suppress a broken run", (t) => {
+  const repo = fixture(green.replace("expect(4)", "expect(5)"));
+  t.after(repo.cleanup);
+  const result = run(repo, "--fail-on", "branch-only");
+  assert.equal(result.status, 0, result.stdout);
+  assert.equal(JSON.parse(result.stdout).failures[0].verdict, "also-on-base");
+  assert.equal(run(repo, "--fail-on", "any").status, 1);
+  repo.write("math.test.js", "throw Error('broken setup');");
+  const broken = run(repo, "--fail-on", "branch-only");
+  assert.equal(broken.status, 2, broken.stdout);
+  assert.equal(JSON.parse(broken.stdout).exitCode, 2);
+});
+
+test("--fail-on rejects typos and combinations with any", () => {
+  for (const value of ["", "any,unknown", "branch", "constructor"]) {
+    const result = spawnSync(process.execPath, [cli, "--fail-on=" + value], { encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /--fail-on expects/);
+    assert.doesNotMatch(result.stderr, /Running tests/);
+  }
+});

@@ -7,11 +7,12 @@ const labels = {
   unknown: ["Inconclusive", "magenta"],
 };
 
-export function parseOnly(value) {
+export function parseVerdicts(value, flag) {
   if (value === undefined) return;
   const verdicts = value.split(",").map((part) => part.trim());
   if (verdicts.some((name) => !Object.hasOwn(labels, name))) {
-    throw new Error("--only expects a comma-separated list of " + Object.keys(labels).join(", ") + ".");
+    const choices = Object.keys(labels).join(", ");
+    throw new Error(flag + " expects a comma-separated list of " + choices + ".");
   }
   return [...new Set(verdicts)];
 }
@@ -140,6 +141,9 @@ function headingLines(report, markdown, { quiet, verbose }) {
   }
   if (report.only) {
     lines.push("Showing " + failures.length + " of " + failed + " · " + report.only.join(", "));
+  }
+  if (report.failOn && !report.failOn.includes("any")) {
+    lines.push("Fail on " + report.failOn.join(", ") + " · exit " + report.exitCode);
   }
   if (verbose && !markdown && report.stages?.length) {
     lines.push("", "Stage timings");
