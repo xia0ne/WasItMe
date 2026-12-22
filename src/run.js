@@ -95,7 +95,12 @@ async function waitForRunner(child, timeoutSeconds) {
     try {
       process.kill(-child.pid, signal);
     } catch (error) {
-      if (error.code !== "ESRCH") throw error;
+      if (error.code === "ESRCH") return;
+      // A cleanup failure must not replace the interruption or escape a timer callback.
+      stopped.message += ". Process group " + signal + " failed: " + error.message;
+      if (signal !== "SIGKILL" || child.exitCode !== null || child.signalCode !== null) return;
+      // A launcher may still be reachable when signaling the whole group is denied.
+      if (!child.kill(signal)) child.unref();
     }
   }
 
@@ -118,7 +123,11 @@ async function waitForRunner(child, timeoutSeconds) {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    const [code, signal] = await once(child, "close");
+    const [code, signal] = await once(child, "close").catch((error) => {
+      if (!stopped) throw error;
+      stopped.message += ". Runner cleanup failed: " + error.message;
+      throw stopped;
+    });
     if (stopped) {
       // If the launcher closed before the grace period, stop any remaining workers once.
       if (forceTimer) signalGroup("SIGKILL");

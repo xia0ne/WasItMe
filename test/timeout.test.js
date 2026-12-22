@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -37,8 +37,39 @@ test("timeout stops a package script even when its worker ignores SIGTERM", (t) 
   assert.match(JSON.parse(result.stdout).problems.join(" "), /timed out after 2s/);
 });
 
-for (const reason of ["SIGINT", "SIGTERM", "timeout"]) {
-  test(reason + " interrupts a baseline run and releases its checkout", async (t) => {
+function denyGroupKill(repo) {
+  repo.write("deny-cleanup.mjs", `
+    const kill = process.kill;
+    process.kill = function (pid, signal) {
+      if (pid < 0 && signal === 'SIGKILL') {
+        throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+      }
+      return kill.call(process, pid, signal);
+    };`);
+  return ["--import", "./deny-cleanup.mjs"];
+}
+
+test("a denied group kill during timeout falls back to the live runner and reports both causes", (t) => {
+  const repo = fixture("");
+  t.after(repo.cleanup);
+  unlinkSync(join(repo.cwd, "node_modules"));
+  mkdirSync(join(repo.cwd, "node_modules/vitest"), { recursive: true });
+  repo.write("node_modules/vitest/vitest.mjs", `
+    process.on("SIGTERM", () => {});
+    setTimeout(() => process.exit(1), 10000);`);
+  const result = spawnSync(process.execPath, [...denyGroupKill(repo), cli, "--json", "--timeout=2"], {
+    cwd: repo.cwd, encoding: "utf8", timeout: 7000, killSignal: "SIGKILL",
+  });
+  assert.equal(result.status, 2, result.stderr);
+  const [issue] = JSON.parse(result.stdout).diagnostics;
+  assert.equal(issue.code, "timeout");
+  assert.match(issue.message, /timed out after 2s.*kill EPERM/);
+});
+
+for (const scenario of ["SIGINT", "SIGTERM", "timeout", "SIGTERM with cleanup error"]) {
+  test(scenario + " interrupts a baseline run and releases its checkout", async (t) => {
+    const denyCleanup = scenario === "SIGTERM with cleanup error";
+    const reason = denyCleanup ? "SIGTERM" : scenario;
     const repo = fixture(`import { test } from "vitest";
       import { writeFileSync } from "node:fs";
       test("total", async () => {
@@ -54,6 +85,7 @@ for (const reason of ["SIGINT", "SIGTERM", "timeout"]) {
     const edits = repo.git("diff");
     const ready = join(repo.cwd, "ready");
     const args = [cli, "--json"];
+    if (denyCleanup) args.unshift(...denyGroupKill(repo));
     if (reason === "timeout") args.push("--timeout", "3");
     const child = spawn(process.execPath, args, {
       cwd: repo.cwd,
@@ -75,7 +107,8 @@ for (const reason of ["SIGINT", "SIGTERM", "timeout"]) {
     assert.ok(existsSync(ready), output);
     const report = JSON.parse(output);
     assert.match(report.problems[0], /^baseline: /);
-    assert.equal(report.diagnostics[0].code, reason === "timeout" ? "timeout" : "interrupted");
+    assert.equal(report.diagnostics[0].code, reason === "timeout" ? "timeout" : "interrupted", report.problems[0]);
+    if (denyCleanup) assert.match(report.problems[0], /kill EPERM/);
     assert.equal(report.diagnostics[0].stage, "baseline");
     assert.equal(report.stages.at(-1).stage, "baseline");
     const expected =
