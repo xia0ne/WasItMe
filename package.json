@@ -1,6 +1,6 @@
 {
   "name": "wasitme",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Reproduce Vitest failures on your branch and its Git baseline before blaming a change.",
   "private": true,
   "license": "UNLICENSED",
