@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { cli, fixture } from "../scripts/fixture.js";
 import { workspaceFixture } from "../scripts/workspace-fixture.js";
 
-function action(repo, inputs, args) {
+function action(repo, inputs, args, workspace = repo.cwd) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (key.startsWith("INPUT_")) delete env[key];
   }
-  env.GITHUB_WORKSPACE = repo.cwd;
+  env.GITHUB_WORKSPACE = workspace;
   env.GITHUB_OUTPUT = join(repo.cwd, "outputs");
   env.GITHUB_STEP_SUMMARY = join(repo.cwd, "summary");
   writeFileSync(env.GITHUB_OUTPUT, "previous=1\n");
@@ -41,7 +41,9 @@ test("GitHub annotations use workspace paths and distinguish tolerated failures 
   assert.ok(result.output.includes("base-sha=" + repo.git("rev-parse", "HEAD")));
   assert.match(result.summary, /Stage timings/);
   assert.doesNotMatch(result.summary + result.stdout, /AssertionError|Running tests/);
-  const blocked = action(repo, { base: "HEAD", "working-directory": "packages/web" });
+  const blocked = action(repo, {
+    base: "HEAD", "working-directory": join(basename(repo.cwd), "packages/web"),
+  }, undefined, dirname(repo.cwd));
   assert.equal(blocked.status, 1);
   assert.match(blocked.stdout, /::error title=WasItMe,file=packages\/web\/cart.test.js,line=3/);
 });

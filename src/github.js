@@ -1,7 +1,8 @@
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { render } from "./report.js";
+import { findGitRoot } from "./workspace.js";
 
 function escapeData(value) {
   return stripVTControlCharacters(value).replaceAll("%", "%25")
@@ -18,7 +19,8 @@ function annotation(level, message, file, line) {
 }
 
 function annotate(report) {
-  const root = process.env.GITHUB_WORKSPACE ? realpathSync(process.env.GITHUB_WORKSPACE) : process.cwd();
+  // With side-by-side checkouts the project can live below GITHUB_WORKSPACE.
+  const root = findGitRoot() ?? process.cwd();
   const dir = resolve(report.workspace?.cwd ?? ".");
   function location(file) {
     if (!file) return;
@@ -64,6 +66,7 @@ export function githubReport(report, timings) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryText);
   appendFileSync(process.env.GITHUB_OUTPUT,
     Object.entries(outputs).map(([key, value]) => key + "=" + value + "\n").join(""));
-  console.log("WasItMe · " + summary.failed + " failed / " + summary.total + " tests · exit " + report.exitCode);
+  const total = summary.total + (summary.total === 1 ? " test" : " tests");
+  console.log("WasItMe · " + summary.failed + " failed / " + total + " · exit " + report.exitCode);
   annotate(report);
 }
