@@ -12,6 +12,8 @@
     "bin",
     "src",
     "docs/demo.svg",
+    "docs/hero.svg",
+    "README_CN.md",
     "README.md"
   ],
   "engines": {

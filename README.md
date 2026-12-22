@@ -1,57 +1,99 @@
-# WasItMe
+<div align="center">
+  <h1>WasItMe</h1>
+  <p><b>Did my change break this test, or was it already failing?</b></p>
+  <p>English · <a href="README_CN.md">中文</a></p>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
+  <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
+  <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
+</div>
 
-**Did my change break this test, or was it already failing?**
+<p align="center">
+  <img src="docs/hero.svg" width="1000" alt="A detective cat inspects four failures. Only cart total passes on the base and fails here." />
+</p>
 
-WasItMe runs Vitest in your working tree, retries the failing files, then checks persistent failures in a temporary Git checkout. You get a verdict per test without stashing edits or switching branches.
+> 💡 Four tests failed. Start with **cart total**. The tax test already failed on the base, the cache test passed on retry, and the discount test is new. [See the full output](docs/demo.svg).
 
-![Four failures, only one exclusive to the branch. The others reproduce on the base, pass on retry, or have no baseline.](docs/demo.svg)
+## Features
 
-## Try it locally
+- **Compare with Git**: WasItMe runs Vitest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
+- **Retry failing files**: Give a failing test another chance before comparing it with the base. A clean run skips the comparison entirely.
+- **See the evidence**: Get a verdict for each failure, a Markdown summary for your PR, or JSON with retry history and errors.
 
-Use Node.js 22.12+ and Git on macOS or Linux. From this checkout:
+## Quick Start
 
-```sh
+Requires Node.js 22.12+ and Git on macOS or Linux. This preview runs from source.
+
+**Try the demo**
+
+```bash
+git clone https://github.com/xia0ne/WasItMe.git
+cd WasItMe
 npm ci
 npm run demo
 ```
 
-The demo creates a disposable Git repository and runs real tests against two versions of a shopping cart. No GitHub token or external test project needed.
+The demo creates a temporary Git repository, breaks a shopping cart calculation, runs real Vitest tests and cleans up afterward.
 
-To use WasItMe in another repo, run `npm link` here, then run any of these from a project with Vitest installed:
+**Use it in your project**
 
-```sh
-wasitme                                # compare with the branch point
-wasitme --base HEAD                    # check uncommitted changes
-wasitme --base origin/main -- pnpm test
+Run `npm link` in the WasItMe checkout. Then, in a single-package Git project with Vitest installed, pick a command:
+
+```bash
+wasitme                                  # Compare with the branch point
+wasitme --base HEAD                      # Check uncommitted changes
+wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
-wasitme --report findings.md -- npm test
-wasitme --json > results.json
+wasitme --help
 ```
 
-You can also run `node /path/to/WasItMe/bin/wasitme.js` directly. This preview isn't published on npm.
+<details>
+<summary><strong>Run without npm link or use a package script</strong></summary>
 
-## Read the result
+From the project you want to check, run `node /path/to/WasItMe/bin/wasitme.js`. WasItMe isn't published on npm.
 
-| Verdict | What happened |
+The default command is `vitest run`. You can also pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs Vitest once and forwards arguments. Put file filters before Vitest flags so retries can replace them. Let WasItMe set the reporter and output file.
+
+</details>
+
+## Reading the Results
+
+| Verdict | What happened in the demo |
 | --- | --- |
-| **Branch only** | The test failed consistently here and passed on the baseline. Start here. |
-| **Also on base** | The same test failed with the same normalized error on both revisions. |
-| **Passed on retry** | A retry passed locally. This hints at intermittent behavior; the test is still reported as an initial failure. |
-| **Inconclusive** | The test was missing or skipped, changed its error, or couldn't be compared safely. |
+| **Branch only** | `cart total` returned 7 instead of 12 on every local attempt. The same test passed on the base. |
+| **Also on base** | `legacy tax rule` failed with the same error on both revisions. |
+| **Passed on retry** | `cold cache` passed on the second run. This suggests an intermittent failure. |
+| **Inconclusive** | `new discount` didn't exist on the base. Skipped tests and errors that change between runs can also leave the result inconclusive. |
 
-Matching uses the relative file path, full test name and first meaningful failure message, ignoring stack frames, terminal colors and checkout prefixes. A match is evidence, not proof of a common cause. The baseline runs its own version of the tests. New tests are never copied over.
+<details>
+<summary><strong>How WasItMe selects the base and matches failures</strong></summary>
 
-## Options and automation
+By default, WasItMe uses the merge base of `HEAD` and the first available ref in this order: `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`. Use `--base <ref>` to select an exact revision. In shallow CI checkouts, fetch enough history first.
 
-- **Baseline:** by default, use the merge base of HEAD and the first available ref among `origin/HEAD`, `origin/main`, `main`, `origin/master` and `master`. `--base <ref>` selects an exact local revision. Fetch enough history first in shallow CI checkouts. Clean runs need no baseline.
-- **Retries:** `--retries 1` by default, up to 5. Use `-- vitest run` or a single Vitest script via `-- npm test`, `-- pnpm test` or `-- yarn test`. Put file filters before Vitest flags so retries can replace them. The script must forward arguments and leave reporter selection to WasItMe.
-- **Reports:** `--markdown` prints a PR summary without raw errors. `--report <new-file>` writes that summary alongside normal output. `--json` includes the baseline SHA, retry history, errors and diagnostics. Progress goes to stderr. Nothing is posted to GitHub.
-- **Exit codes:** `0` no failures, `1` initial failures with complete comparisons (including retry passes), `2` any inconclusive result, runner problem or usage error.
+WasItMe retries once by default (`--retries 1` to `5`). It matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. The baseline runs its own tests; new tests are never copied over.
 
-## Scope
+</details>
 
-Designed for single-package Vitest projects with an existing `node_modules` installation. The CLI has no runtime dependencies. It reuses installed packages via symlinks and refuses comparison for declared workspaces, local package links or differing dependency inputs. Lockfiles and scripts need to match. Duplicate test names within one file, suite setup errors and missing runner reports also make a run inconclusive.
+## Reports and CI
 
-Run only in trusted projects and against trusted revisions. Both versions execute your test code with the local environment and shared dependencies. The temporary checkout isolates tracked files, not external services or test side effects.
+```bash
+wasitme --markdown                        # Print a PR summary without raw errors
+wasitme --report findings.md -- npm test  # Also save Markdown to a new file
+wasitme --json > results.json             # Capture the base SHA, retries and errors
+```
 
-Run `npm test` to exercise the parser and CLI against disposable Git repositories.
+Progress goes to stderr. WasItMe never posts to GitHub.
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | No failures. |
+| `1` | The initial run failed. Every failure has a verdict, including retry passes. |
+| `2` | At least one comparison was inconclusive, the runner failed, or the command was invalid. |
+
+## Scope and Safety
+
+WasItMe shares installed `node_modules` through symlinks. It skips the baseline comparison for declared workspaces, local dependency links or mismatched dependency inputs. Lockfiles and scripts must match. Duplicate test names within a file, setup errors and missing reports can also prevent a reliable comparison.
+
+Use trusted revisions. A worktree separates tracked files, but tests still share your local environment, installed packages and any external services they use.
+
+Run `npm test` in the WasItMe checkout to test the parser and CLI.

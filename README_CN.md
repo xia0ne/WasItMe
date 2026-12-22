@@ -1,0 +1,99 @@
+<div align="center">
+  <h1>WasItMe</h1>
+  <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
+  <p><a href="README.md">English</a> · 中文</p>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
+  <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
+  <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
+</div>
+
+<p align="center">
+  <img src="docs/hero.svg" width="1000" alt="侦探猫查看四个失败的测试，只有购物车总价在基线上通过、在当前分支失败。" />
+</p>
+
+> 💡 四个测试都失败了，先查 **cart total（购物车总价）**。税费测试在基线上也失败，缓存测试重跑就过了，折扣测试则是这次新增的。[查看完整输出](docs/demo.svg)。
+
+## 功能
+
+- **对照 Git 基线**：先在当前目录运行 Vitest，连同未提交的改动一起测试。对持续失败的用例，再到临时 Git 工作树里验证。无需暂存改动或切换分支。
+- **重跑失败文件**：只重跑包含失败用例的文件，找出重试后能通过的测试。首次运行全部通过时，直接结束。
+- **逐条查看结果**：在终端查看每个失败用例的判断，也可以生成适合贴进 PR 的 Markdown 摘要，或导出带重试记录和报错的 JSON。
+
+## 快速开始
+
+需要 macOS 或 Linux、Node.js 22.12+ 和 Git。当前预览版从源码运行。
+
+**先试试演示**
+
+```bash
+git clone https://github.com/xia0ne/WasItMe.git
+cd WasItMe
+npm ci
+npm run demo
+```
+
+演示会创建一个临时 Git 仓库，故意改错购物车的计算公式，跑一遍真实的 Vitest 测试，结束后自动清理。
+
+**用在自己的项目里**
+
+在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 的单包 Git 项目，按需选择一条命令：
+
+```bash
+wasitme                                  # 与当前分支的分叉点对比
+wasitme --base HEAD                      # 只看未提交的改动
+wasitme --base origin/main -- pnpm test  # 与本地 origin/main 指向的提交对比
+wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
+wasitme --help
+```
+
+<details>
+<summary><strong>不做全局链接，或使用项目里的测试脚本</strong></summary>
+
+也可以进入要检查的项目，直接运行 `node /path/to/WasItMe/bin/wasitme.js`。WasItMe 尚未发布到 npm。
+
+默认执行 `vitest run`。如果项目的测试脚本只运行一次 Vitest 且能转发参数，也可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。文件名请放在 Vitest 选项之前，方便重试时替换。报告格式和输出文件由 WasItMe 设置。
+
+</details>
+
+## 怎么看结果
+
+| 终端提示 | 演示里发生了什么 |
+| --- | --- |
+| **Branch only** · 仅当前分支失败 | `cart total` 每次都算出 7，预期是 12。基线上的同一测试通过了。 |
+| **Also on base** · 基线也失败 | `legacy tax rule` 在两个版本上报了相同的错。 |
+| **Passed on retry** · 重试通过 | `cold cache` 第二次运行就通过了，可能是偶发问题。 |
+| **Inconclusive** · 无法判断 | 基线上没有 `new discount` 这个新测试。用例被跳过、每次报错不同，也可能导致无法判断。 |
+
+<details>
+<summary><strong>如何选择基线、判断两次失败是否相同</strong></summary>
+
+默认依次查找 `origin/HEAD`、`origin/main`、`main`、`origin/master`、`master`，取第一个可用引用和 `HEAD` 的共同祖先作为基线。用 `--base <ref>` 可直接指定某次提交。如果 CI 使用浅克隆，需要先拉取足够的提交历史。
+
+默认重试一次，可用 `--retries` 设置为 1 到 5 次。WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色和工作目录前缀后，比较第一条有效错误信息。报错相同不一定意味着根因相同。基线只运行自己的测试，不会把当前分支新增的测试复制过去。
+
+</details>
+
+## 报告与 CI
+
+```bash
+wasitme --markdown                        # 输出不含原始报错的 PR 摘要
+wasitme --report findings.md -- npm test  # 同时将 Markdown 保存到新文件
+wasitme --json > results.json             # 导出基线提交、重试记录和报错
+```
+
+运行进度写入标准错误流。WasItMe 不会自动向 GitHub 发送报告。
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 没有测试失败。 |
+| `1` | 首次运行有失败，且每个失败都有明确结果，包括重试后通过的用例。 |
+| `2` | 至少一个用例无法判断，或测试运行、命令参数有问题。 |
+
+## 适用范围与安全性
+
+WasItMe 通过符号链接复用已安装的 `node_modules`。如果项目声明了工作区、使用本地依赖链接，或两边的依赖配置不同，工具会跳过基线对照。锁文件和脚本需要一致。同一文件内有重名用例、测试初始化失败或缺少报告时，也可能无法可靠判断。
+
+请只在可信的项目和版本上运行。临时工作树会隔离 Git 跟踪的文件，但两边的测试仍共用本地环境、已安装的依赖以及测试调用的外部服务。
+
+在 WasItMe 目录运行 `npm test`，可验证报告解析和命令行行为。
