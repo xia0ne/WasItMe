@@ -265,7 +265,7 @@ test("marks the specific failing line touched by a diff without changing attribu
   assert.deepEqual(tax.changedLines, []);
 });
 
-test("never attributes a linked workspace failure to the baseline", (t) => {
+test("a root test resolves the linked workspace from the baseline", (t) => {
   const repo = fixture(
     "import value from 'shared'; " + green.replace("expect(4)", "expect(value)"),
   );
@@ -287,8 +287,10 @@ test("never attributes a linked workspace failure to the baseline", (t) => {
   symlinkSync("../shared", join(modules, "shared"));
   const result = run(repo, "--base", "HEAD");
   const report = JSON.parse(result.stdout);
-  assert.equal(report.failures[0]?.verdict, "unknown", result.stdout);
-  assert.match(report.problems.join(" "), /workspace/i);
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(report.failures[0]?.verdict, "branch-only");
+  assert.equal(report.failures[0].baseStatus, "passed");
+  assert.deepEqual(report.problems, []);
 });
 
 test("uses a hoisted runner and allows unrelated package metadata edits", (t) => {
