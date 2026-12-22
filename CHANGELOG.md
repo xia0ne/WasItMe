@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.1.0 · Private release
+
+- Added `--bisect` to locate each stable branch-only regression on the first-parent history of `HEAD`. The search shares checkouts across tests and reports the last passing commit, first failing commit, subject and author.
+- Added `working-tree` and `inconclusive` outcomes for failures that only reproduce locally or lack a reliable boundary. An inconclusive search exits 2.
+- Added optional `bisect` fields to the v1 JSON report, GitHub Action input and annotations, and an eight-commit example in `npm run demo -- --bisect`.
+
 ## 1.0.0 · Private release
 
 - Added `wasitme doctor` for read-only project checks and `--version` for identifying an installed build.

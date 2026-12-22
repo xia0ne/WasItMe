@@ -19,6 +19,7 @@
 
 - **Compare with Git**: WasItMe runs Vitest or Jest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
 - **Retry failing files**: Give a failing test another chance before comparing it with the base. By default, a clean run skips the comparison.
+- **Find the first failing commit** for each regression with `--bisect`. See the last pass, first failure, commit subject and author.
 - **Verify a fix** with a new or edited test. Check that the assertion fails on the old code and passes consistently in your working tree.
 - **Locate and rerun a failure**: See the test location, changes since the base and a command to rerun the case. Export a Markdown summary for a PR or JSON with the full run history.
 
@@ -84,7 +85,7 @@ Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the test
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.0.0.tgz
+npm install --global --offline ./wasitme-1.1.0.tgz
 wasitme --version
 ```
 
@@ -152,6 +153,27 @@ WasItMe retries failing files once by default (`--retries 1` to `5`). The baseli
 WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. By default the baseline runs its own tests.
 
 </details>
+
+## Find the first failing commit
+
+Run `npm run demo -- --bisect` here. The fifth of eight commits changes multiplication to addition. WasItMe checks four commits to locate the change. In your project, choose a known passing revision on the first-parent history of `HEAD`.
+
+```bash
+wasitme --bisect --base HEAD~8 -- vitest run src/cart.test.ts -t subtotal
+wasitme --bisect --base HEAD~8 --apply-tests-to-base --json -- jest src/cart.test.js
+```
+
+Only `branch-only` failures enter the search. WasItMe retests committed `HEAD` in a temporary checkout, then searches each case separately and shares runs across cases. The base and each usable revision must agree across at least two runs. Increase `--base-retries` for more checks. For a new regression test, `--apply-tests-to-base` copies the current test into each checkout. Run `--verify-fix` separately.
+
+The search assumes one transition from passing to failing with the same normalized error. A merge can be the first failing commit on this path. If the issue disappeared and returned, narrow the range to the latest known pass. In JSON, `bisect.checkedCommits` counts distinct revisions attempted out of `bisect.commitCount`, excluding the base. Read `failures[].bisect.probes` and the per-test status.
+
+| Status | Evidence |
+| --- | --- |
+| `found` | `lastGood` and `firstBad.sha` are adjacent. Inspect `firstBad.subject` and `firstBad.author`. |
+| `working-tree` | The test passed on committed `HEAD`. Check local edits and environment differences. |
+| `inconclusive` | Check `reason`, `lastGood` and any `knownBad`. The search observed conflicting results or could not establish the boundary. |
+
+Missing tests, different failures and incompatible dependency inputs can leave gaps. The search tries nearby commits and stops after eight skipped revisions per test. An inconclusive search adds a diagnostic and exits 2. Completed searches follow `--fail-on`.
 
 ## Verify a fix
 
@@ -245,7 +267,7 @@ For a pull request, check out the project into `app` with `fetch-depth: 0` and i
     timings: 'true'
 ```
 
-Omit `workspace` for a single package. `command` is a JSON argument array. Use `verify-fix: 'true'` with a regression test and omit `fail-on` for verification. See [all inputs](action.yml) and the [working CI example](.github/workflows/test.yml).
+Omit `workspace` for a single package. `command` is a JSON argument array. Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the [working CI example](.github/workflows/test.yml).
 
 The Action writes a Markdown step summary and annotates the assertion or test definition. Failures selected by policy are errors and other attributed failures are warnings. Read `steps.regression.outputs.exit-code` alongside `failed`, `total`, `branch-only`, `also-on-base`, `retry-passed`, `inconclusive`, `verified-fixes` and `base-sha`. The step fails on exit 1 or 2. Use `if: always()` on a follow-up step to inspect outputs after failure.
 

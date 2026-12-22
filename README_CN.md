@@ -19,6 +19,7 @@
 
 - **对照 Git 基线**：先在当前目录运行 Vitest 或 Jest，连同未提交的改动一起测试。对持续失败的用例，再到临时 Git 工作树里验证。无需暂存改动或切换分支。
 - **重跑失败文件**：只重跑包含失败用例的文件，找出重试后能通过的测试。默认模式下首次运行全部通过时，直接结束。
+- **找出首次失败的提交**。用 `--bisect` 分别定位每个回归，查看最后通过和首次失败的提交，以及提交标题与作者。
 - **验证修复**：用新增或修改过的测试，检查断言能否在旧代码上失败、在当前工作区稳定通过。
 - **定位并复现失败**：查看测试位置、相对基线的改动和单条复现命令，也可以生成适合贴进 PR 的 Markdown 摘要，或导出带执行记录和报错的 JSON。
 
@@ -84,7 +85,7 @@ WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次�
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.0.0.tgz
+npm install --global --offline ./wasitme-1.1.0.tgz
 wasitme --version
 ```
 
@@ -152,6 +153,27 @@ WasItMe 优先显示用例定义行。如果堆栈指向同文件中的另一行
 WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色和工作目录前缀后，比较第一条有效错误信息。报错相同不一定意味着根因相同。基线默认运行自己的测试。
 
 </details>
+
+## 找出首次失败的提交
+
+在本仓库运行 `npm run demo -- --bisect`。演示里有 8 个提交，第 5 个把乘法改成了加法，WasItMe 检查其中 4 个就能定位这次改动。在自己的项目里，从 `HEAD` 的第一父链上选一个已知通过的提交作为基线。
+
+```bash
+wasitme --bisect --base HEAD~8 -- vitest run src/cart.test.ts -t subtotal
+wasitme --bisect --base HEAD~8 --apply-tests-to-base --json -- jest src/cart.test.js
+```
+
+只有 `branch-only` 用例进入二分查找。WasItMe 先在临时目录复测已提交的 `HEAD`，再分别定位每个用例。多个用例共用同一提交的测试结果。基线和每个用作判断依据的提交都要至少跑两轮并得到一致结果，可用 `--base-retries` 增加次数。排查新增的回归测试时，加上 `--apply-tests-to-base` 可将当前测试文件复制到每次检出中。`--verify-fix` 需单独运行。
+
+二分查找假设用例从通过变为持续失败，且归一化后的报错一致。沿第一父链查找时，结果可能指向引入问题的合并提交。如果问题曾修复又复发，请从最近一次已知通过的提交开始查找。JSON 中的 `bisect.commitCount` 表示基线之后的提交数，`bisect.checkedCommits` 表示实际尝试检查的不同提交数。每个用例的检查记录见 `failures[].bisect.probes`。
+
+| 状态 | 判断依据 |
+| --- | --- |
+| `found` | 最后通过的 `lastGood` 和首次失败的 `firstBad.sha` 相邻。提交标题和作者见 `firstBad.subject` 与 `firstBad.author`。 |
+| `working-tree` | 已提交的 `HEAD` 上测试通过。可检查本地改动和环境差异。 |
+| `inconclusive` | 结果矛盾或无法确定分界。查看 `reason`、`lastGood` 和可用的 `knownBad`。 |
+
+遇到测试缺失、报错不同或依赖配置不兼容时，工具会尝试检查相邻提交。单个用例跳过 8 个提交后停止查找。定位结果为 `inconclusive` 时会记录诊断并以退出码 2 结束。成功定位后按 `--fail-on` 决定退出码。
 
 ## 验证修复
 
@@ -245,7 +267,7 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
     timings: 'true'
 ```
 
-单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。[完整输入参数](action.yml) · [仓库 CI 实例](.github/workflows/test.yml)
+单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。设置 `bisect: 'true'` 可在标注和步骤摘要中查看首次失败的提交。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。[完整输入参数](action.yml) · [仓库 CI 实例](.github/workflows/test.yml)
 
 Action 会生成 Markdown 步骤摘要，并标注测试断言或定义所在行。命中失败策略的用例标为错误，其余归因失败标为警告。可以读取 `steps.regression.outputs.exit-code`，结合 `failed`、`total`、`branch-only`、`also-on-base`、`retry-passed`、`inconclusive`、`verified-fixes` 和 `base-sha` 判断结果。退出码 1 或 2 会使步骤失败。需要在失败后读取输出时，给后续步骤加上 `if: always()`。
 

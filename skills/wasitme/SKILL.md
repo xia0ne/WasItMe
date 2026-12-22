@@ -1,6 +1,6 @@
 ---
 name: wasitme
-description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report or GitHub Actions summary.
+description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, find the first failing commit, verify a fix against old code, or interpret a WasItMe JSON report or GitHub Actions summary.
 ---
 
 # WasItMe
@@ -16,6 +16,12 @@ Use a supplied report when it covers the requested revision, runner and test sco
 Read stdout as JSON even on exit 1 or 2. Check `schemaVersion`, `runner` when present and `diagnostics` first.
 
 For GitHub Actions, check `exit-code` alongside `failed`, `branch-only` and `inconclusive`. A warning may indicate a failure tolerated by policy. In verification mode, inspect the named case in the step summary along with `verified-fixes`. To investigate locally, use the same workspace, command and `base-sha` when available, with `--quiet --json`. Use `--timings` to distinguish slow test runs from dependency preparation.
+
+## Find the first failing commit
+
+Use `wasitme --bisect --base <known-pass> --quiet --json` with the requested test scope. Choose a passing commit on the first-parent path to `HEAD`. For a new regression test, add `--apply-tests-to-base` to apply it across the range. The search assumes a single transition to a persistent failure.
+
+Read `failures[].bisect` per `branch-only` case. For `found`, inspect the diff from `lastGood` to `firstBad.sha`, including test edits. A merge identifies when the failure reached the branch. For `working-tree`, committed `HEAD` passed. For `inconclusive`, report the available bounds and explain gaps using `reason` and `probes`.
 
 ## Verify a fix
 
