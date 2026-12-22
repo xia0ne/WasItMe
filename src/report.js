@@ -7,6 +7,14 @@ const labels = {
   unknown: ["Inconclusive", "magenta"],
 };
 
+const verificationLabels = {
+  "verified-fix": ["Verified fix", "green"],
+  "not-reproduced": ["Not reproduced", "cyan"],
+  "still-failing": ["Still failing", "red"],
+  "introduced-failure": ["Introduced failure", "red"],
+  unknown: labels.unknown,
+};
+
 export function parseVerdicts(value, flag) {
   if (value === undefined) return;
   const verdicts = value.split(",").map((part) => part.trim());
@@ -89,6 +97,10 @@ function terminalDetails(test, { verbose, width }) {
   const attempts = [];
   const errors = new Map();
   if (test.error) errors.set(test.error, "");
+  if (test.verdict === "verified-fix" || test.reasonCode === "base-unavailable") {
+    const error = test.runs.base.at(-1)?.error;
+    if (error) errors.set(error, "Base");
+  }
   const histories = [
     ["Current", test.runs?.current],
     ["Base", test.runs?.base],
@@ -134,6 +146,10 @@ function headingLines(report, markdown, { quiet, verbose }) {
   const time = report.durationMs == null ? "" : " · " + elapsed(report.durationMs);
   const lines = [(markdown ? "### " : "") + "WasItMe · " + heading + time];
   const format = markdown ? code : clean;
+  if (report.verification) {
+    const skipped = total - report.verification.length;
+    lines.push("Fix verification · exit " + report.exitCode + (skipped ? " · skipped " + skipped : ""));
+  }
   if (base) {
     const ref = report.baseRef ? report.baseRef + " @ " : "";
     const label = report.baseMode === "merge-base" ? "Merge base with " : "Base  ";
@@ -152,19 +168,20 @@ function headingLines(report, markdown, { quiet, verbose }) {
       lines.push("  " + stage + "  " + elapsed(durationMs));
     }
   }
-  if (!failed && !problems.length && (!quiet || markdown)) {
+  if (!failed && !report.verification && !problems.length && (!quiet || markdown)) {
     lines.push("", "No failed tests. No comparison needed.");
   }
   return lines;
 }
 
 export function render(report, markdown = false, options = {}) {
-  const { failures, problems } = report;
+  const { failures, problems, verification } = report;
   const { quiet, verbose, noColor, width = process.stdout.columns || 100 } = options;
   const lines = headingLines(report, markdown, options);
   const colored = !markdown && !noColor && process.stdout.isTTY;
-  for (const [verdict, [label, color]] of Object.entries(labels)) {
-    const group = failures.filter((t) => t.verdict === verdict);
+  const groups = verification ? verificationLabels : labels;
+  for (const [verdict, [label, color]] of Object.entries(groups)) {
+    const group = (verification ?? failures).filter((t) => t.verdict === verdict);
     if (!group.length) continue;
     const title = label + "  " + group.length;
     if (!quiet || markdown) lines.push("");

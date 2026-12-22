@@ -49,6 +49,7 @@
       }
     },
     "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" } },
+    "verification": { "type": "array", "items": { "$ref": "#/$defs/verification" } },
     "problems": { "type": "array", "items": { "type": "string" } },
     "diagnostics": {
       "type": "array",
@@ -65,7 +66,7 @@
       }
     }
   },
-  "dependentRequired": { "only": ["totalFailures"] },
+  "dependentRequired": { "only": ["totalFailures"], "verification": ["appliedTests"] },
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
     "position": { "type": "integer", "minimum": 1 },
@@ -84,13 +85,24 @@
       }
     },
     "failure": {
+      "$ref": "#/$defs/comparison",
+      "properties": { "verdict": { "$ref": "#/$defs/verdict" } }
+    },
+    "verification": {
+      "$ref": "#/$defs/comparison",
+      "properties": {
+        "verdict": {
+          "enum": ["verified-fix", "not-reproduced", "still-failing", "introduced-failure", "unknown"]
+        }
+      }
+    },
+    "comparison": {
       "type": "object",
       "required": ["file", "name", "error", "verdict", "runs", "retries", "baseStatus", "reproduce"],
       "properties": {
         "file": { "type": "string" },
         "name": { "type": "string" },
         "error": { "type": "string" },
-        "verdict": { "$ref": "#/$defs/verdict" },
         "reasonCode": { "type": "string" },
         "reason": { "type": "string" },
         "line": { "$ref": "#/$defs/position" },

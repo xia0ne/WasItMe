@@ -47,24 +47,29 @@ function comparable(selected, result, stage, record) {
 
 function checkRetry(test, match) {
   const retry = attempt(match);
+  const initial = test.runs.current[0];
   test.runs.current.push(retry);
   test.retries.push(retry.status);
-  if (retry.status === "passed") test.verdict = "retry-passed";
-  else if (!match) inconclusive(test, "retry-missing", "Missing on retry");
+  if (retry.status === "passed" && initial.status === "failed") {
+    test.verdict = "retry-passed";
+  } else if (!match) inconclusive(test, "retry-missing", "Missing on retry");
   else if (match.status === "skipped") inconclusive(test, "retry-skipped", "Skipped on retry");
-  else if (match.error !== test.error) {
-    inconclusive(test, "retry-changed", "Different failure on retry");
+  else if (match.status !== initial.status || match.error !== test.error) {
+    const reason = initial.status === "passed" ? "Failed on retry" : "Different failure on retry";
+    inconclusive(test, "retry-changed", reason);
   } else return true;
   return false;
 }
 
-function recordBaseline(test, match) {
+function recordBaseline(test, match, verifyFix) {
   const observation = attempt(match);
   test.runs.base.push(observation);
   test.baseStatus ??= observation.status;
   if (!match) inconclusive(test, "base-missing", "Missing on baseline");
   else if (match.status === "skipped") inconclusive(test, "base-skipped", "Skipped on baseline");
-  else return true;
+  else if (verifyFix && match.status === "failed" && !match.assertionFailure) {
+    inconclusive(test, "base-unavailable", "Baseline failure is not a clear assertion");
+  } else return true;
   return false;
 }
 
@@ -72,6 +77,8 @@ function checkBaseline(test) {
   const [first, ...rest] = test.runs.base;
   if (rest.some((run) => run.status !== first.status || run.error !== first.error)) {
     inconclusive(test, "base-unstable", "Inconsistent results on baseline");
+  } else if (test.runs.current[0].status === "passed") {
+    test.verdict = first.status === "passed" ? "not-reproduced" : "verified-fix";
   } else if (first.status === "passed") {
     test.verdict = "branch-only";
   } else if (!test.error || !first.error) {
@@ -84,16 +91,30 @@ function checkBaseline(test) {
   }
 }
 
-function annotateChanges(report) {
+function verification(test) {
+  // Keep the initial failure's attribution intact for the v1 failures array.
+  const result = { ...test };
+  if (test.verdict === "branch-only") result.verdict = "introduced-failure";
+  if (test.verdict === "also-on-base" || test.reasonCode === "base-changed") {
+    result.verdict = "still-failing";
+  }
+  if (test.verdict === "retry-passed") {
+    result.verdict = "unknown";
+    inconclusive(result, "retry-changed", "Different result on retry");
+  }
+  return result;
+}
+
+function annotateChanges(report, tests) {
   let changes;
   try {
-    changes = testChanges(report.base, report.failures);
+    changes = testChanges(report.base, tests);
   } catch (error) {
     // Git metadata is optional. The comparison still uses the original file and test name.
     report.changeWarning = "Test file changes unavailable: " + error.message;
     return;
   }
-  for (const test of report.failures) {
+  for (const test of tests) {
     const change = changes.get(test.file);
     if (!change) continue;
     test.fileChange = change.status;
@@ -147,17 +168,18 @@ export function emptyReport() {
 export async function analyze(command, options, tmp, log) {
   const started = performance.now();
   const cwd = process.cwd();
-  const { retries, baseRetries = 0 } = options;
+  const { retries, baseRetries = 0, verifyFix } = options;
   const report = emptyReport();
-  if (options.applyTestsToBase) report.appliedTests = [];
+  if (options.applyTestsToBase || verifyFix) report.appliedTests = [];
+  let selected = [];
   let operation = "initial";
-  async function collect(dir, stage, selected = []) {
+  async function collect(dir, stage, targets = []) {
     const start = performance.now();
     const previous = operation;
     operation = stage;
     try {
       const output = join(tmp, stage + ".json");
-      const result = await run(command, dir, output, files(selected), options.timeout);
+      const result = await run(command, dir, output, files(targets), options.timeout);
       operation = previous;
       for (const problem of result.diagnostics) {
         report.diagnostics.push({ ...problem, stage });
@@ -172,8 +194,8 @@ export async function analyze(command, options, tmp, log) {
     log("Running tests…");
     const first = await collect(cwd, "initial");
     report.total = first.tests.length;
-    report.failures = first.tests
-      .filter((t) => t.status === "failed")
+    selected = first.tests
+      .filter((t) => t.status === "failed" || (verifyFix && t.status === "passed"))
       .map((t) => ({
         file: t.file,
         name: t.name,
@@ -188,10 +210,13 @@ export async function analyze(command, options, tmp, log) {
         baseStatus: null,
         runs: { current: [attempt(t)], base: [] },
       }));
-    if (!report.failures.length) return report;
-    let pending = comparable(report.failures, first, "initial");
+    report.failures = selected.filter((test) => test.runs.current[0].status === "failed");
+    if (verifyFix && !selected.length && !report.diagnostics.length) {
+      report.diagnostics.push({ code: "no-tests", stage: "initial", message: "No tests executed." });
+    }
+    let pending = comparable(selected, first, "initial");
     for (let i = 1; i <= retries && pending.length; i++) {
-      log("Retry " + i + ": " + pending.length + " failing test(s)…");
+      log("Retry " + i + ": " + pending.length + " test(s)…");
       const stage = "retry-" + i;
       const retry = await collect(cwd, stage, pending);
       pending = comparable(pending, retry, stage, checkRetry);
@@ -203,7 +228,7 @@ export async function analyze(command, options, tmp, log) {
     report.base = base.sha;
     report.baseRef = base.ref;
     report.baseMode = options.base ? "exact" : "merge-base";
-    annotateChanges(report);
+    annotateChanges(report, selected);
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
@@ -214,7 +239,9 @@ export async function analyze(command, options, tmp, log) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
         const stage = i ? "baseline-" + i : "baseline";
         const result = await collect(dir, stage, pending);
-        pending = comparable(pending, result, stage, recordBaseline);
+        pending = comparable(pending, result, stage, (test, match) =>
+          recordBaseline(test, match, verifyFix),
+        );
       }
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
@@ -223,12 +250,13 @@ export async function analyze(command, options, tmp, log) {
     const gitOperation = operation === "base-resolution" || operation === "checkout";
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");
     report.diagnostics.push({ code, stage: operation, message: error.message });
-    for (const test of report.failures) {
+    for (const test of selected) {
       if (test.verdict === "unknown" && !test.reasonCode) {
         inconclusive(test, "comparison-error", "Comparison interrupted");
       }
     }
   } finally {
+    if (verifyFix) report.verification = selected.map(verification);
     report.problems = report.diagnostics.map(({ stage, message }) =>
       stage.startsWith("retry-") || stage.startsWith("baseline") ? stage + ": " + message : message,
     );

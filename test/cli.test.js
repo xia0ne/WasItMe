@@ -31,6 +31,118 @@ test("a green npm test run does not need a valid base", (t) => {
   assert.deepEqual(report.failures, []);
 });
 
+function repaired(t) {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("value.js", "export default 4;");
+  repo.git("add", "value.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Value source");
+  repo.write("value.js", "export default 5;");
+  repo.write("new.test.js", "import { test, expect } from 'vitest';\nimport value from './value.js';\n" +
+    "test('fixed value', () => expect(value).toBe(5));");
+  return repo;
+}
+
+test("--verify-fix applies a new passing test to old code and checks both retry counts", (t) => {
+  const repo = repaired(t);
+  const before = repo.git("worktree", "list", "--porcelain");
+  const result = run(repo, "--verify-fix", "--base", "HEAD", "--retries=2", "--base-retries=1", "--report=fix.md");
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.failures.length, 0);
+  assert.equal(report.verification.length, 2);
+  const fixed = report.verification.find((test) => test.name === "fixed value");
+  assert.equal(fixed.verdict, "verified-fix");
+  assert.equal(fixed.fileChange, "added");
+  assert.ok(fixed.reproduce.includes("./new.test.js:3"));
+  assert.deepEqual(fixed.runs.current.map((r) => r.status), ["passed", "passed", "passed"]);
+  assert.deepEqual(fixed.runs.base.map((r) => r.status), ["failed", "failed"]);
+  assert.equal(report.verification.find((test) => test.name === "total").verdict, "not-reproduced");
+  assert.deepEqual(report.appliedTests.sort(), ["math.test.js", "new.test.js"]);
+  const markdown = readFileSync(join(repo.cwd, "fix.md"), "utf8");
+  assert.match(markdown, /Verified fix \(1\)/);
+  assert.doesNotMatch(markdown, /No comparison needed|AssertionError/);
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+});
+
+test("verification keeps current failures in the v1 summary even alongside verified fixes", (t) => {
+  const repo = repaired(t);
+  repo.write("math.test.js", "import value from './value.js'; " + green +
+    "test('introduced', () => expect(value).toBe(4));" +
+    "test('still broken', () => expect(1).toBe(0));");
+  const result = run(repo, "--verify-fix", "--base=HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  const { summary, verification } = JSON.parse(result.stdout);
+  assert.equal(summary.failed, 2);
+  assert.equal(summary.branchOnly, 1);
+  assert.equal(summary.alsoOnBase, 1);
+  assert.deepEqual(verification.map((item) => item.verdict).sort(), [
+    "introduced-failure", "not-reproduced", "still-failing", "verified-fix",
+  ]);
+});
+
+test("verification respects name filters, distinguishes a double pass and rejects empty scope", (t) => {
+  const repo = fixture(green + "test('unrelated', () => expect(0).toBe(1));");
+  t.after(repo.cleanup);
+  const args = ["--verify-fix", "--", "vitest", "run", "-t"];
+  const result = run(repo, ...args, "total");
+  assert.equal(result.status, 1, result.stdout);
+  assert.deepEqual(JSON.parse(result.stdout).verification.map((t) => t.verdict), ["not-reproduced"]);
+  const skipped = run(repo, ...args, "missing");
+  assert.equal(skipped.status, 2, skipped.stdout);
+  assert.equal(JSON.parse(skipped.stdout).diagnostics[0].code, "no-tests");
+});
+
+test("missing APIs and fixtures on the base cannot verify a fix", (t) => {
+  const repo = repaired(t);
+  repo.write("api.js", "export function added() { return 1; }");
+  repo.write("fixture.test.js", "import './api.js'; " + green);
+  repo.write("math.test.js", "import {test, expect} from 'vitest'; import value from './value.js';" +
+    "test('api', () => expect(value === 5 ? 1 : value.unknown()).toBe(1));");
+  const before = repo.git("worktree", "list", "--porcelain");
+  const result = run(repo, "--verify-fix", "--base=HEAD");
+  assert.equal(result.status, 2, result.stdout);
+  const { verification, diagnostics } = JSON.parse(result.stdout);
+  const byFile = Object.fromEntries(verification.map((test) => [test.file, test]));
+  assert.equal(byFile["fixture.test.js"].reasonCode, "suite-error");
+  assert.equal(byFile["math.test.js"].reasonCode, "base-unavailable");
+  assert.equal(byFile["new.test.js"].verdict, "verified-fix");
+  assert.equal(diagnostics[0].stage, "baseline");
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+});
+
+test("verification rejects unstable current and baseline tests in either direction", (t) => {
+  const repo = repaired(t);
+  repo.write("math.test.js", "import value from './value.js'; import fs from 'node:fs'; " + green +
+    "const first = !fs.existsSync('visit'); fs.writeFileSync('visit', '');" +
+    "test('cold', () => expect(first).toBe(false));" +
+    "test('warm', () => expect(first).toBe(true));" +
+    "test('base', () => expect(value === 5 || !first).toBe(true));" +
+    "test.skipIf(value === 4)('skip', () => {});");
+  const result = run(repo, "--verify-fix", "--base=HEAD", "--base-retries=1");
+  assert.equal(result.status, 2, result.stdout);
+  const { verification, failures } = JSON.parse(result.stdout);
+  const reasons = Object.fromEntries(verification.map((test) => [test.name, test.reasonCode]));
+  assert.equal(reasons.cold, "retry-changed");
+  assert.equal(reasons.warm, "retry-changed");
+  assert.equal(reasons.base, "base-unstable");
+  assert.equal(reasons.skip, "base-skipped");
+  assert.equal(failures[0].verdict, "retry-passed");
+});
+
+test("verification rejects failure filters and records interrupted comparisons", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  for (const flag of ["--only=unknown", "--fail-on=any"]) {
+    const result = run(repo, "--verify-fix", flag);
+    assert.equal(result.status, 2);
+    assert.deepEqual(JSON.parse(result.stdout).stages, []);
+  }
+  const missing = run(repo, "--verify-fix", "--base=missing");
+  assert.equal(missing.status, 2);
+  assert.equal(JSON.parse(missing.stdout).verification[0].reasonCode, "comparison-error");
+});
+
 test("checks the same failing tests without disturbing uncommitted edits or leaving a checkout", (t) => {
   const repo = fixture(green);
   t.after(repo.cleanup);

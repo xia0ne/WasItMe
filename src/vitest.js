@@ -63,14 +63,20 @@ function failureFrame(message, file, cwd, variants) {
   }
 }
 
-function failureDetails(item, file, cwd, variants) {
+function testDetails(item, file, cwd, variants) {
   const details = { error: "" };
   if (coordinate(item.location?.line)) {
     details.locationKind = "definition";
     details.line = item.location.line;
     if (coordinate(item.location.column)) details.column = item.location.column;
   }
-  for (const message of collectErrors(item.failureMessages)) {
+  if (item.status !== "failed") return details;
+  const messages = collectErrors(item.failureMessages);
+  // A second error can indicate a broken hook alongside the failed expectation.
+  if (messages.length && messages.every((message) => /^AssertionError:/.test(cleanError(message, variants)))) {
+    details.assertionFailure = true;
+  }
+  for (const message of messages) {
     const error = cleanError(message, variants);
     if (!error) continue;
     details.error = error;
@@ -178,8 +184,7 @@ export function parseVitest(report, cwd) {
         continue;
       }
       if (status === "failed") suiteHasFailedTest = true;
-      const test = { file, name, status, error: "" };
-      if (status === "failed") Object.assign(test, failureDetails(item, file, root, variants));
+      const test = { file, name, status, ...testDetails(item, file, root, variants) };
       if (Number.isFinite(item.duration) && item.duration >= 0) test.durationMs = item.duration;
       tests.push(test);
 

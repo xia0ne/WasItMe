@@ -10,7 +10,8 @@ const help =
   "  wasitme [options] [-- vitest run | npm test | pnpm test | yarn test]\n\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
-  "  --retries <n>      Retry failing files 1–5 times (default: 1)\n" +
+  "  --verify-fix        Verify every current test against the Git baseline\n" +
+  "  --retries <n>      Retry selected files 1–5 times (default: 1)\n" +
   "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
   "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
   "  --only <verdicts>  Filter output by comma-separated verdicts: branch-only,\n" +
@@ -23,10 +24,17 @@ const help =
   "  --markdown         Print a pull request summary\n" +
   "  --report <path>    Also save Markdown to a file\n" +
   "  -h, --help         Show help\n\n" +
-  "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.";
+  "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.\n" +
+  "Verification: 0 verified and green, 1 no fix or still failing, 2 inconclusive.\n" +
+  "Use --only and --fail-on in failure attribution mode only.";
 
 function exitCode(report, failOn) {
   if (report.problems.length) return 2;
+  if (report.verification) {
+    if (report.verification.some((test) => test.verdict === "unknown")) return 2;
+    if (report.failures.length) return 1;
+    return report.verification.some((test) => test.verdict === "verified-fix") ? 0 : 1;
+  }
   const selected = report.failures.filter(
     (test) => failOn.includes("any") || failOn.includes(test.verdict),
   );
@@ -41,11 +49,12 @@ function parseOptions(args) {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
       "apply-tests-to-base": { type: "boolean" },
+      "verify-fix": { type: "boolean" },
       retries: { type: "string", default: "1" },
       "base-retries": { type: "string", default: "0" },
       timeout: { type: "string" },
       only: { type: "string" },
-      "fail-on": { type: "string", default: "any" },
+      "fail-on": { type: "string" },
       quiet: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
@@ -60,9 +69,12 @@ function parseOptions(args) {
   }
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
+  if (values["verify-fix"] && (values.only !== undefined || values["fail-on"] !== undefined)) {
+    throw new Error("--verify-fix cannot be combined with --only or --fail-on.");
+  }
   const only = parseVerdicts(values.only, "--only");
-  const failOn =
-    values["fail-on"] === "any" ? ["any"] : parseVerdicts(values["fail-on"], "--fail-on");
+  const policy = values["fail-on"] ?? "any";
+  const failOn = policy === "any" ? ["any"] : parseVerdicts(policy, "--fail-on");
   if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
   if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
   // Node's timers accept at most 2^31 - 1 milliseconds.
@@ -111,6 +123,7 @@ export async function main(argv) {
       {
         base: values.base,
         applyTestsToBase: values["apply-tests-to-base"],
+        verifyFix: values["verify-fix"],
         retries: Number(values.retries),
         baseRetries: Number(values["base-retries"]),
         timeout: values.timeout && Number(values.timeout),
