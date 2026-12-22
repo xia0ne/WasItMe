@@ -12,6 +12,7 @@ const help =
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --retries <n>      Retry failing files 1–5 times (default: 1)\n" +
   "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
+  "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
   "  --json             Print a machine-readable report\n" +
   "  --markdown         Print a pull request summary\n" +
   "  --report <path>    Also save Markdown to a file\n" +
@@ -27,6 +28,7 @@ async function main(argv) {
       base: { type: "string" },
       retries: { type: "string", default: "1" },
       "base-retries": { type: "string", default: "0" },
+      timeout: { type: "string" },
       report: { type: "string" },
       json: { type: "boolean" },
       markdown: { type: "boolean" },
@@ -39,6 +41,13 @@ async function main(argv) {
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
   if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
+  // Node's timers accept at most 2^31 - 1 milliseconds.
+  if (
+    values.timeout !== undefined &&
+    (!/^[1-9]\d*$/.test(values.timeout) || Number(values.timeout) > 2147483)
+  ) {
+    throw new Error("--timeout must be an integer from 1 to 2147483 seconds.");
+  }
   const tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
   try {
     const command = split < 0 ? [] : argv.slice(split + 1);
@@ -48,6 +57,7 @@ async function main(argv) {
         base: values.base,
         retries: Number(values.retries),
         baseRetries: Number(values["base-retries"]),
+        timeout: values.timeout && Number(values.timeout),
       },
       tmp,
       console.error,

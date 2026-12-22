@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { parseVitest } from "./vitest.js";
@@ -45,7 +46,53 @@ function invocation(command, cwd, files) {
   return [program, "test", ...(program === "npm" ? ["--"] : []), ...args];
 }
 
-export async function run(command, cwd, output, files = []) {
+async function waitForRunner(child, timeoutSeconds) {
+  let stopped;
+  let forceTimer;
+  function signalGroup(signal) {
+    if (!child.pid) return;
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  }
+
+  function stop(signal) {
+    if (stopped) return;
+    stopped = signal
+      ? "Tests interrupted by " + signal
+      : "Tests timed out after " + timeoutSeconds + "s";
+    signalGroup("SIGTERM");
+    forceTimer = setTimeout(() => {
+      signalGroup("SIGKILL");
+      // A detached descendant can keep the runner's output pipes open after it exits.
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, 500);
+  }
+
+  const timeout = timeoutSeconds && setTimeout(stop, timeoutSeconds * 1000);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  try {
+    const [code, signal] = await once(child, "close");
+    if (stopped) {
+      // A package manager can exit before its workers, even if they closed their pipes.
+      signalGroup("SIGKILL");
+      throw new Error(stopped);
+    }
+    if (signal) throw new Error("Tests terminated by " + signal);
+    return code;
+  } finally {
+    clearTimeout(timeout);
+    clearTimeout(forceTimer);
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+  }
+}
+
+export async function run(command, cwd, output, files = [], timeoutSeconds) {
   const [program, ...args] = invocation(command, cwd, files);
   args.push("--run", "--reporter=json", "--outputFile=" + output);
   const env = {
@@ -73,35 +120,22 @@ export async function run(command, cwd, output, files = []) {
       tail = (tail + chunk).slice(-2000);
     });
   }
-  const stop = () => {
-    if (!child.pid) return;
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch (error) {
-      if (error.code !== "ESRCH") throw error;
-    }
-  };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-  try {
-    const code = await new Promise((resolve, reject) => {
-      child.on("error", reject);
-      child.on("close", (code, signal) =>
-        signal ? reject(new Error("Tests terminated by " + signal)) : resolve(code),
-      );
-    });
-    if (!existsSync(output))
-      throw new Error(
-        "No Vitest JSON report (exit " + code + "). Check the command.\n" + tail.trim(),
-      );
-    const report = parseVitest(JSON.parse(readFileSync(output, "utf8")), cwd);
+  const code = await waitForRunner(child, timeoutSeconds);
+  if (!existsSync(output))
+    throw new Error(
+      "No Vitest JSON report (exit " + code + "). Check the command.\n" + tail.trim(),
+    );
+  const report = parseVitest(JSON.parse(readFileSync(output, "utf8")), cwd);
+  // A suite load error can explain a nonzero exit even when all collected assertions passed.
+  if (!report.blockedFiles.size) {
     if (code !== 0 && !report.tests.some((t) => t.status === "failed")) {
       report.problems.push("Runner exited " + code + " without a failed assertion.");
+      report.globalProblem = true;
     }
-    if (!report.tests.length) report.problems.push("No tests collected.");
-    return report;
-  } finally {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
+    if (!report.tests.length) {
+      report.problems.push("No tests collected.");
+      report.globalProblem = true;
+    }
   }
+  return report;
 }

@@ -74,7 +74,8 @@ export async function analyze(command, options, tmp, log) {
   async function collect(dir, stage, selected = []) {
     const start = performance.now();
     try {
-      const result = await run(command, dir, join(tmp, stage + ".json"), files(selected));
+      const output = join(tmp, stage + ".json");
+      const result = await run(command, dir, output, files(selected), options.timeout);
       for (const problem of result.problems) {
         report.problems.push(stage === "initial" ? problem : stage + ": " + problem);
       }
