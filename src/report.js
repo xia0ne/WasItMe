@@ -151,6 +151,10 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
     const { name, path } = report.workspace;
     lines.push("Workspace  " + format(name ? name + " · " + path : path));
   }
+  if (report.cache) {
+    const { reusedFiles, copiedFiles } = report.cache;
+    lines.push("Dependency cache  " + reusedFiles + " files reused · " + copiedFiles + " copied");
+  }
   if (report.verification) {
     const skipped = total - report.verification.length;
     lines.push("Fix verification · exit " + report.exitCode + (skipped ? " · skipped " + skipped : ""));

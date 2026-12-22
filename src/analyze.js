@@ -252,7 +252,8 @@ export async function analyze(command, options, tmp, log) {
     measure("test-changes", () => annotateChanges(report, selected, cwd));
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
-    await withCheckout(report.base, join(tmp, "base"), async (dir) => {
+    await withCheckout(report.base, join(tmp, "base"), async (dir, cache) => {
+      if (cache) report.cache = cache;
       pending = report.appliedTests
         ? measure("apply-tests", () => applyTests(dir, pending, report, cwd))
         : pending.filter((test) => onBaseline(dir, test));
@@ -266,7 +267,7 @@ export async function analyze(command, options, tmp, log) {
       }
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
-    }, cwd, { measure });
+    }, cwd, { measure, cacheDir: options.cacheDir });
   } catch (error) {
     const gitOperation = ["workspace", "base-resolution", "checkout"].includes(operation);
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");

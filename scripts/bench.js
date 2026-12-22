@@ -30,26 +30,31 @@ function median(values) {
   return Math.round(values.sort((a, b) => a - b)[Math.floor(values.length / 2)]);
 }
 
-async function measure(repo, manager) {
+async function measure(repo, manager, cacheDir) {
   const sha = repo.git("rev-parse", "HEAD");
   const prepare = [];
   const cleanup = [];
   const disk = [];
-  for (let i = 0; i < 5; i++) {
-    const checkout = join(temp, "base-" + manager + "-" + i);
+  const mode = cacheDir ? "warm" : "default";
+  for (let i = cacheDir ? -1 : 0; i < 5; i++) {
+    const checkout = join(temp, "base-" + mode + "-" + manager + "-" + i);
     let finished;
     const start = performance.now();
-    await withCheckout(sha, checkout, (dir) => {
+    await withCheckout(sha, checkout, (dir, cache) => {
+      if (cacheDir && i < 0) return;
       prepare.push(performance.now() - start);
+      if (cacheDir) assert.equal(cache.reusedFiles, 4096);
       const load = createRequire(join(dir, "package.json"));
       assert.equal(load("@shop/core").total(3, 4), 12);
       const usage = execFileSync("du", ["-sk", checkout], { encoding: "utf8" });
       disk.push(parseInt(usage, 10));
       finished = performance.now();
-    }, repo.web);
-    cleanup.push(performance.now() - finished);
+    }, repo.web, { cacheDir });
+    if (i >= 0) cleanup.push(performance.now() - finished);
   }
-  console.log(manager, { prepareMs: median(prepare), cleanupMs: median(cleanup), checkoutKiB: median(disk) });
+  console.log(manager, mode, {
+    prepareMs: median(prepare), cleanupMs: median(cleanup), checkoutKiB: median(disk),
+  });
 }
 
 try {
@@ -60,6 +65,7 @@ try {
       populate(repo);
       process.chdir(repo.cwd);
       await measure(repo, manager);
+      await measure(repo, manager, temp);
     } finally {
       process.chdir(original);
       repo.cleanup();

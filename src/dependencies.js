@@ -1,6 +1,6 @@
 import {
   constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
-  realpathSync, symlinkSync,
+  realpathSync, rmSync, symlinkSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -65,32 +65,61 @@ function linkTarget(path, root, checkout, modules, destination, members) {
   throw new Error("External local dependency link: " + path);
 }
 
+// Both installations and files written by a previous test can change without a
+// lockfile change. Compare bytes and permissions, bounding memory for large binaries.
+function unchanged(path, dest) {
+  const current = lstatSync(path);
+  const cached = lstatSync(dest);
+  return cached.nlink === 1 && current.mode === cached.mode && current.size === cached.size &&
+    current.size <= 2 * 1024 * 1024 && readFileSync(path).equals(readFileSync(dest));
+}
+
 // Linking whole third-party directories would let their peer imports resolve
 // through the original node_modules. Use directory entries to avoid statting every file.
-function copyModules(root, checkout, source, destination, members) {
+function copyModules(root, checkout, source, destination, members, cache) {
   const modules = realpathSync(source);
   if (basename(modules) !== "node_modules") throw new Error("Unexpected node_modules link: " + source);
-  function copyDirectory(from, to) {
-    mkdirSync(to);
+  function copyDirectory(from, to, restored) {
+    if (!restored) mkdirSync(to);
+    const stale = restored && new Map(
+      readdirSync(to, { withFileTypes: true }).map((entry) => [entry.name, entry]),
+    );
     for (const entry of readdirSync(from, { withFileTypes: true })) {
       const path = join(from, entry.name);
       const dest = join(to, entry.name);
+      const old = stale && stale.get(entry.name);
+      if (old) {
+        stale.delete(entry.name);
+        if (entry.isDirectory() && old.isDirectory()) {
+          copyDirectory(path, dest, true);
+          continue;
+        }
+        if (entry.isFile() && old.isFile() && unchanged(path, dest)) {
+          cache.stats.reusedFiles++;
+          continue;
+        }
+        rmSync(dest, { recursive: true });
+      }
       if (entry.isDirectory()) {
-        copyDirectory(path, dest);
+        copyDirectory(path, dest, false);
       } else if (entry.isSymbolicLink()) {
         const mapped = linkTarget(path, root, checkout, modules, destination, members);
         symlinkSync(relative(to, mapped) || ".", dest);
       } else if (entry.isFile()) {
         copyFileSync(path, dest, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+        if (cache) cache.stats.copiedFiles++;
       } else {
         throw new Error("Unsupported dependency file: " + path);
       }
     }
+    if (stale) {
+      for (const name of stale.keys()) rmSync(join(to, name), { recursive: true });
+    }
   }
-  copyDirectory(modules, destination);
+  copyDirectory(modules, destination, cache?.restore(destination));
 }
 
-export function dependencies(root, checkout, cwd) {
+export function dependencies(root, checkout, cwd, createCache) {
   const packages = workspaces(root);
   if (!isDeepStrictEqual(packages, workspaces(checkout))) {
     throw new Error("Workspace membership differs on the baseline.");
@@ -119,6 +148,7 @@ export function dependencies(root, checkout, cwd) {
       }
     }
   }
+  let cache;
   for (const dir of dirs) {
     const source = join(dir, "node_modules");
     if (!existsSync(source)) continue;
@@ -126,7 +156,11 @@ export function dependencies(root, checkout, cwd) {
     if (lstatSync(dest, { throwIfNoEntry: false })) {
       throw new Error("Baseline already contains " + relative(root, source));
     }
-    if (members) copyModules(root, checkout, source, dest, members);
-    else symlinkSync(source, dest, "junction");
+    if (members) {
+      cache ??= createCache?.();
+      copyModules(root, checkout, source, dest, members, cache);
+    } else {
+      symlinkSync(source, dest, "junction");
+    }
   }
 }

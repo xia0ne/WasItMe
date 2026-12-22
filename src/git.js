@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { join, relative, resolve as absolute } from "node:path";
 import { dependencies } from "./dependencies.js";
+import { openCache } from "./cache.js";
 
 function git(...args) {
   return execFileSync("git", args, {
@@ -179,6 +180,7 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
   const { measure = (stage, action) => action() } = options;
   let created = false;
   let registered;
+  let cache;
   try {
     const { root, cwd } = measure("checkout", () => {
       const root = realpathSync(git("rev-parse", "--show-toplevel"));
@@ -196,13 +198,24 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
         throw new Error("Package directory missing or linked on baseline.");
       return { root, cwd };
     });
-    measure("dependencies", () => dependencies(root, checkout, source));
-    return await callback(cwd);
+    measure("dependencies", () => {
+      dependencies(root, checkout, source, () => {
+        if (options.cacheDir) cache = openCache(options.cacheDir, root, checkout, sha);
+        return cache;
+      });
+    });
+    const result = await callback(cwd, cache?.stats);
+    if (cache) measure("cache-save", cache.save);
+    return result;
   } finally {
     if (created) {
       measure("cleanup", () => {
-        if (registered) git("worktree", "remove", "--force", checkout);
-        else rmSync(checkout, { recursive: true, force: true });
+        try {
+          if (registered) git("worktree", "remove", "--force", checkout);
+          else rmSync(checkout, { recursive: true, force: true });
+        } finally {
+          cache?.close();
+        }
       });
     }
   }

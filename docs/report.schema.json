@@ -18,6 +18,14 @@
         "cwd": { "type": "string", "description": "Run reproduce here, relative to the invocation directory." }
       }
     },
+    "cache": {
+      "type": "object",
+      "required": ["reusedFiles", "copiedFiles"],
+      "properties": {
+        "reusedFiles": { "$ref": "#/$defs/count" },
+        "copiedFiles": { "$ref": "#/$defs/count" }
+      }
+    },
     "exitCode": { "enum": [0, 1, 2] },
     "failOn": {
       "oneOf": [

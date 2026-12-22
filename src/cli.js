@@ -20,6 +20,7 @@ const help =
   "                     also-on-base, retry-passed, unknown (display only)\n" +
   "  --fail-on <list>   Fail on any (default) or selected verdicts, e.g. branch-only,unknown\n" +
   "  --timings          Break down test, Git, dependency and cleanup time\n" +
+  "  --cache            Reuse verified workspace dependencies for the same base\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
   "  --quiet            Hide progress and summarize terminal results\n" +
   "  --no-color         Disable terminal colors\n" +
@@ -62,6 +63,7 @@ function parseOptions(args) {
       "fail-on": { type: "string" },
       quiet: { type: "boolean" },
       timings: { type: "boolean" },
+      cache: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
       report: { type: "string" },
@@ -136,6 +138,7 @@ export async function main(argv) {
         applyTestsToBase: values["apply-tests-to-base"],
         verifyFix: values["verify-fix"],
         timings: values.timings,
+        cacheDir: values.cache ? tmpdir() : undefined,
         retries: Number(values.retries),
         baseRetries: Number(values["base-retries"]),
         timeout: values.timeout && Number(values.timeout),
