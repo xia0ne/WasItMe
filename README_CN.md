@@ -98,6 +98,8 @@ WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色
 
 ```bash
 wasitme --only branch-only,unknown        # 集中查看需要排查的用例
+wasitme --fail-on branch-only             # 新增失败或运行异常时阻止 CI 通过
+wasitme --fail-on branch-only,unknown     # 无法判断时也阻止通过
 wasitme --verbose                         # 展开各阶段耗时和完整的归一化报错
 wasitme --quiet --no-color                # 隐藏进度，查看纯文本摘要
 wasitme --markdown                        # 输出不含原始报错的 PR 摘要
@@ -114,16 +116,34 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 - 测试套件异常只影响对应文件，重名只影响有歧义的用例。WasItMe 会继续对照其他失败用例，并以退出码 2 结束。全局运行错误会中止对照。
 - `--timeout` 为每轮测试单独计时，包括重试和基线对照。取值为 1 到 2147483 的整数秒，默认不限时。运行测试时发生超时或收到 SIGINT、SIGTERM 信号，WasItMe 会终止测试进程组并清理临时工作树。
 
+默认策略 `--fail-on any` 关注全部失败。也可传入与 `--only` 相同的分类名列表，用逗号分隔。策略会检查全部失败，包括筛选后隐藏的用例。例如指定 `--fail-on branch-only` 后，即使存在历史失败、重试通过或基线缺少用例，仍可能返回 0。
+
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 没有测试失败。 |
-| `1` | 首次运行有失败，且每个失败都有明确结果，包括重试后通过的用例。 |
-| `2` | 至少一个用例无法判断，或测试运行、命令参数有问题。 |
+| `0` | 没有命中策略的失败，也没有运行异常。 |
+| `1` | 至少一个失败命中策略，默认包括重试后通过的用例。 |
+| `2` | 策略选中的 `unknown` 或任何运行异常，包括参数无效、套件异常和报告写入失败。优先级高于 1。 |
+
+## 接入 Codex 和 Claude Code
+
+先在 WasItMe 仓库执行 `npm link`，或把 `bin/wasitme.js` 的绝对路径告诉 Agent。将 [WasItMe Skill](skills/wasitme/SKILL.md) 复制到目标项目。Codex 使用 `.agents/skills/wasitme/SKILL.md`，Claude Code 使用 `.claude/skills/wasitme/SKILL.md`。打开新会话，通过 `$wasitme` 或 `/wasitme` 说明需要排查的测试范围和基线。
+
+可在 `AGENTS.md` 或 `CLAUDE.md` 中加入以下说明。
+
+> 本地修改后 Vitest 失败时，运行 `wasitme --base HEAD --quiet --json`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
+
+### JSON 协议
+
+`--json` 在标准输出中写入一个 JSON 对象。读取前先检查 `schemaVersion`。版本 1 允许增加字段和诊断码，消费方应兼容未知字段和诊断码。[JSON Schema（2020-12）](docs/report.schema.json)
+
+- `summary` 始终统计首次运行的完整结果。`failed` 等于 `branchOnly + alsoOnBase + retryPassed + inconclusive`。请结合 `summary.failed`、`exitCode` 和 `failOn` 策略列表判断结果。选项无效时策略列表为空。Demo 单独校验四种预期结果，报告中的 `exitCode` 非零时演示仍可成功。
+- `diagnostics` 用 `code`、`stage`、`message` 和可选的 `file`、`name` 描述运行异常。例如 `suite-error` 可定位到具体文件，`timeout` 标明超时阶段，`base-resolution` 表示基线解析失败。`problems` 保留相应的文本信息。用例也可能只有 `reasonCode`，运行过程本身正常。
+- `reproduce` 是命令参数数组。检查内容后，在原目录运行首个元素指定的程序，其余元素按顺序逐个传参。
 
 ## 适用范围与安全性
 
 WasItMe 通过符号链接复用已安装的 `node_modules`。如果项目声明了工作区、使用本地依赖链接，或两边的依赖配置不同，工具会跳过基线对照。锁文件和脚本需要一致。同一文件内有重名用例、测试初始化失败或缺少报告时，也可能无法可靠判断。
 
-请只在可信的项目和版本上运行。临时工作树会隔离 Git 跟踪的文件，但两边的测试仍共用本地环境、已安装的依赖以及测试调用的外部服务。
+请只在可信的项目和版本上运行。当 Git 元数据目录只读时，WasItMe 会创建读取原仓库 Git 对象的临时本地克隆，检出指定提交。两种检出方式都会共用本地环境、已安装的依赖以及测试调用的外部服务。
 
 在 WasItMe 目录运行 `npm test`，可验证报告解析和命令行行为。

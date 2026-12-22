@@ -98,6 +98,8 @@ WasItMe matches tests by relative path and full test name, then compares the fir
 
 ```bash
 wasitme --only branch-only,unknown        # Focus on failures that need investigation
+wasitme --fail-on branch-only             # Gate CI on regressions and operational errors
+wasitme --fail-on branch-only,unknown     # Also block inconclusive comparisons
 wasitme --verbose                         # Show stage timings and full normalized errors
 wasitme --quiet --no-color                # Print a plain summary without progress
 wasitme --markdown                        # Print a PR summary without raw errors
@@ -114,16 +116,34 @@ Progress goes to stderr. WasItMe never posts to GitHub.
 - Suite errors affect the corresponding file. Duplicate names affect only the ambiguous tests. WasItMe continues comparing other failures and exits with code 2. Global errors stop the comparison.
 - `--timeout` limits each runner invocation separately, including retries and baseline checks. Use whole seconds from 1 to 2147483. By default there is no WasItMe time limit. A timeout, SIGINT or SIGTERM during a test run stops the runner process group and triggers worktree cleanup.
 
+`--fail-on any` is the default. To gate on specific verdicts, use a comma-separated list of the same names as `--only`. The policy evaluates all failures, including hidden ones. With `--fail-on branch-only`, an existing failure, retry pass or missing baseline test can coexist with exit 0.
+
 | Exit | Meaning |
 | --- | --- |
-| `0` | No failures. |
-| `1` | The initial run failed. Every failure has a verdict, including retry passes. |
-| `2` | At least one comparison was inconclusive, the runner failed, or the command was invalid. |
+| `0` | No selected failures and no operational errors. |
+| `1` | A selected failure occurred. The default includes retry passes. |
+| `2` | A selected `unknown` or any operational error, including invalid arguments, suite errors or failed report writes. Takes precedence over 1. |
+
+## Codex and Claude Code
+
+Make the CLI available in the target project with `npm link` from this checkout, or give the agent the absolute path to `bin/wasitme.js`. Copy the [WasItMe skill](skills/wasitme/SKILL.md) into the target project as `.agents/skills/wasitme/SKILL.md` for Codex or `.claude/skills/wasitme/SKILL.md` for Claude Code. In a new session, invoke `$wasitme` or `/wasitme` and describe the test scope and revision.
+
+Example guidance for `AGENTS.md` or `CLAUDE.md`
+
+> When Vitest fails after local edits, run `wasitme --base HEAD --quiet --json`. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
+
+### JSON protocol
+
+`--json` emits one JSON object on stdout. Check `schemaVersion` before consuming the report. Version 1 supports additive fields and diagnostic codes. Consumers should tolerate unfamiliar ones. [JSON Schema (2020-12)](docs/report.schema.json)
+
+- `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list. The demo verifies its four expected outcomes separately and can succeed with a nonzero report `exitCode`.
+- `diagnostics` contains operational issues with `code`, `stage`, `message` and optional `file` and `name`. For example, a `suite-error` can affect a single file, a `timeout` identifies the interrupted stage, and `base-resolution` indicates an unavailable ref. Each diagnostic also appears in `problems` as text. An inconclusive comparison can have a failure-level `reasonCode` with no operational issue.
+- Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments in the same directory.
 
 ## Scope and Safety
 
 WasItMe shares installed `node_modules` through symlinks. It skips the baseline comparison for declared workspaces, local dependency links or mismatched dependency inputs. Lockfiles and scripts must match. Duplicate test names within a file, setup errors and missing reports can also prevent a reliable comparison.
 
-Use trusted revisions. A worktree separates tracked files, but tests still share your local environment, installed packages and any external services they use.
+Use trusted revisions. When the Git metadata directory is read-only, WasItMe checks out the requested commit in a temporary local clone that reads the original Git objects. Both checkout modes share your local environment, installed packages and any external services the tests use.
 
 Run `npm test` in the WasItMe checkout to test the parser and CLI.
