@@ -93,7 +93,17 @@ wasitme --workspace @shop/web --json -- pnpm test
 
 Test filters and file locations are relative to the selected package. `--report` writes relative to the invocation directory. From the root, omitting `--workspace` uses the runner's root configuration. Unknown or ambiguous selectors exit 2 before tests run.
 
-Declare packages at the Git root using `package.json` workspaces or a `packages` list in `pnpm-workspace.yaml`. Use simple directory patterns such as `packages/*`, `apps/**` and `!apps/legacy`. WasItMe matches tracked and non-ignored package manifests using Git globs. The pnpm reader supports block and single-line lists of paths. Nested workspace roots, YAML aliases and brace expansion are outside this preview.
+Declare packages at the Git root using `package.json` workspaces or a `packages` list in `pnpm-workspace.yaml`. WasItMe matches tracked and non-ignored manifests using Git globs such as `packages/*`, `apps/**` and `!apps/legacy`. Non-nested brace alternatives such as `{apps,packages}/*` expand to at most 256 paths per pattern. Quote these in pnpm block or single-line lists. Use one workspace root and plain YAML paths. Dependencies installed at intermediate directories are resolved for each package.
+
+### Timing and repeated comparisons
+
+Run `wasitme --workspace @shop/web --base HEAD --timings --cache` twice while investigating a failure. `--timings` adds workspace discovery, Git operations, dependency preparation, test overlays and cleanup to the runner timings in terminal, Markdown and JSON (`stages`). Only executed stages appear. Combine it with `--quiet` for a short summary.
+
+`--cache` opts into reusing workspace dependencies for the same baseline commit. Each comparison starts with a fresh Git checkout. WasItMe checks the manifests and lockfiles, compares file bytes and permissions, removes stale entries and rebuilds links. Files larger than 2 MiB are copied again to bound memory use. JSON reports `cache.reusedFiles` and `cache.copiedFiles` when the workspace cache runs.
+
+One dependency tree per repository stays under `wasitme-v1-<uid>` in the system temporary directory. This trades disk space between runs for fewer writes. Concurrent runs use separate trees. To clear the cache for all repositories, remove that directory while WasItMe is idle.
+
+Run `npm run bench` in this repository to measure default and warm-cache checkout preparation, cleanup and checkout disk usage. It uses npm and pnpm layouts with 32 packages and 4,096 generated dependency files, reports medians of five runs and excludes test runner time.
 
 ## Reading the Results
 

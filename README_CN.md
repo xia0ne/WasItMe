@@ -93,7 +93,17 @@ wasitme --workspace @shop/web --json -- pnpm test
 
 测试筛选路径和报告中的文件位置以所选子包为准。`--report` 的保存路径相对命令调用目录。在根目录省略 `--workspace` 时，测试范围由根目录的框架配置决定。找不到目标包或匹配到多个包时，工具会在启动测试前以退出码 2 结束。
 
-在 Git 根目录的 `package.json` 中声明 `workspaces`，或在 `pnpm-workspace.yaml` 中声明 `packages` 列表。支持 `packages/*`、`apps/**` 和 `!apps/legacy` 等简单目录规则。WasItMe 使用 Git 通配规则匹配已跟踪和未被忽略的包清单。pnpm 配置支持分行列表和单行数组。当前预览版的支持范围限于单层工作区根目录、无 YAML 别名和花括号展开的路径列表。
+在 Git 根目录的 `package.json` 中声明 `workspaces`，或在 `pnpm-workspace.yaml` 中声明 `packages` 列表。WasItMe 使用 `packages/*`、`apps/**` 和 `!apps/legacy` 等 Git 通配规则匹配已跟踪和未被忽略的包清单。支持 `{apps,packages}/*` 这样的非嵌套花括号选项，每条规则最多展开为 256 条路径。在 pnpm 分行列表或单行数组中请给这类路径加引号。当前支持单个工作区根目录和无 YAML 别名的路径列表。工具会沿每个子包的父目录查找安装在中间层的依赖。
+
+### 查看耗时与重复比较
+
+排查失败时，可以连续运行两次 `wasitme --workspace @shop/web --base HEAD --timings --cache`。`--timings` 除了记录每轮测试耗时，还会在终端、Markdown 和 JSON 的 `stages` 中显示工作区发现、Git 操作、依赖准备、测试覆盖和清理等实际执行的阶段。搭配 `--quiet` 可精简输出。
+
+用 `--cache` 显式开启同一基线提交的工作区依赖复用。每次对照都会重新检出源码。WasItMe 检查包清单和锁文件，对比文件内容和权限，删除残留文件并重建链接。为控制内存用量，超过 2 MiB 的文件每次重新复制。启用工作区缓存的报告会在 `cache.reusedFiles` 和 `cache.copiedFiles` 中记录复用和复制的文件数。
+
+系统临时目录下的 `wasitme-v1-<uid>` 会为每个仓库保留一份依赖，消耗额外空间以减少后续写入。并发运行会使用独立的依赖目录。需要清理所有仓库的缓存时，等 WasItMe 退出后删除该目录即可。
+
+在本仓库运行 `npm run bench` 可测量默认和热缓存两种模式的基线准备耗时、清理耗时和检出目录占用。基准使用 npm 和 pnpm 两种布局、32 个包和 4,096 个生成的依赖文件，统计五轮中位数，耗时仅涵盖基线准备和清理。
 
 ## 怎么看结果
 
