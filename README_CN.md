@@ -35,6 +35,8 @@ npm run demo
 
 演示会创建一个临时 Git 仓库，故意改错购物车的计算公式，跑一遍真实的 Vitest 测试，结束后自动清理。
 
+运行 `npm run --silent demo -- --base-retries 2 --json`，可以查看三轮基线测试的结果和耗时。
+
 **用在自己的项目里**
 
 在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 的单包 Git 项目，按需选择一条命令：
@@ -42,6 +44,7 @@ npm run demo
 ```bash
 wasitme                                  # 与当前分支的分叉点对比
 wasitme --base HEAD                      # 只看未提交的改动
+wasitme --base-retries 2 --timeout 60    # 基线最多跑三轮，每轮限时 60 秒
 wasitme --base origin/main -- pnpm test  # 与本地 origin/main 指向的提交对比
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
 wasitme --help
@@ -70,7 +73,9 @@ wasitme --help
 
 默认依次查找 `origin/HEAD`、`origin/main`、`main`、`origin/master`、`master`，取第一个可用引用和 `HEAD` 的共同祖先作为基线。用 `--base <ref>` 可直接指定某次提交。如果 CI 使用浅克隆，需要先拉取足够的提交历史。
 
-默认重试一次，可用 `--retries` 设置为 1 到 5 次。WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色和工作目录前缀后，比较第一条有效错误信息。报错相同不一定意味着根因相同。基线只运行自己的测试，不会把当前分支新增的测试复制过去。
+当前工作区的失败文件默认重试一次，可用 `--retries` 设置为 1 到 5 次。基线默认跑一轮，可用 `--base-retries` 指定在同一临时工作树里额外跑 0 到 5 轮。基线上同一用例时过时败、报错变化、缺失或被跳过时，结果为 **Inconclusive**。
+
+WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色和工作目录前缀后，比较第一条有效错误信息。报错相同不一定意味着根因相同。基线只运行自己的测试。
 
 </details>
 
@@ -83,6 +88,10 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 ```
 
 运行进度写入标准错误流。WasItMe 不会自动向 GitHub 发送报告。
+
+- JSON 中的 `stages` 记录每轮测试进程的耗时。每个失败用例的 `runs.current` 和 `runs.base` 分别记录当前工作区与基线上的状态、归一化报错和 Vitest 提供的用例耗时（毫秒）。无法判断时可查看 `reasonCode` 和 `reason`，运行诊断信息在顶层 `problems` 中。
+- 测试套件异常只影响对应文件，重名只影响有歧义的用例。WasItMe 会继续对照其他失败用例，并以退出码 2 结束。全局运行错误会中止对照。
+- `--timeout` 为每轮测试单独计时，包括重试和基线对照。取值为 1 到 2147483 的整数秒，默认不限时。运行测试时发生超时或收到 SIGINT、SIGTERM 信号，WasItMe 会终止测试进程组并清理临时工作树。
 
 | 退出码 | 含义 |
 | --- | --- |

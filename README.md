@@ -35,6 +35,8 @@ npm run demo
 
 The demo creates a temporary Git repository, breaks a shopping cart calculation, runs real Vitest tests and cleans up afterward.
 
+To inspect three baseline runs and their timings, try `npm run --silent demo -- --base-retries 2 --json`.
+
 **Use it in your project**
 
 Run `npm link` in the WasItMe checkout. Then, in a single-package Git project with Vitest installed, pick a command:
@@ -42,6 +44,7 @@ Run `npm link` in the WasItMe checkout. Then, in a single-package Git project wi
 ```bash
 wasitme                                  # Compare with the branch point
 wasitme --base HEAD                      # Check uncommitted changes
+wasitme --base-retries 2 --timeout 60    # Up to 3 baseline runs, 60 seconds per run
 wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
 wasitme --help
@@ -70,7 +73,9 @@ The default command is `vitest run`. You can also pass `-- npm test`, `-- pnpm t
 
 By default, WasItMe uses the merge base of `HEAD` and the first available ref in this order: `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`. Use `--base <ref>` to select an exact revision. In shallow CI checkouts, fetch enough history first.
 
-WasItMe retries once by default (`--retries 1` to `5`). It matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. The baseline runs its own tests; new tests are never copied over.
+WasItMe retries failing files once by default (`--retries 1` to `5`). The baseline runs once by default. Use `--base-retries 0` to `5` to request additional runs in the same temporary worktree. If a test switches between passing and failing, changes its error, disappears or gets skipped, its verdict is **Inconclusive**.
+
+WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. The baseline runs its own tests.
 
 </details>
 
@@ -83,6 +88,10 @@ wasitme --json > results.json             # Capture the base SHA, retries and er
 ```
 
 Progress goes to stderr. WasItMe never posts to GitHub.
+
+- JSON includes `stages` with the elapsed time of each runner invocation. Each failure lists its observations in `runs.current` and `runs.base`, including status, normalized error and assertion duration in milliseconds when available. For inconclusive results, check `reasonCode` and `reason`. The top-level `problems` array contains diagnostics.
+- Suite errors affect the corresponding file. Duplicate names affect only the ambiguous tests. WasItMe continues comparing other failures and exits with code 2. Global errors stop the comparison.
+- `--timeout` limits each runner invocation separately, including retries and baseline checks. Use whole seconds from 1 to 2147483. By default there is no WasItMe time limit. A timeout, SIGINT or SIGTERM during a test run stops the runner process group and triggers worktree cleanup.
 
 | Exit | Meaning |
 | --- | --- |
