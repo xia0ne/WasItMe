@@ -33,7 +33,9 @@ function annotate(report) {
   for (const test of report.verification ?? report.failures) {
     if (["verified-fix", "not-reproduced"].includes(test.verdict)) continue;
     const blocking = report.verification || report.failOn.includes("any") || report.failOn.includes(test.verdict);
-    annotation(blocking ? "error" : "warning", test.verdict + ": " + test.name,
+    const firstBad = test.bisect?.firstBad;
+    const detail = firstBad ? " · first bad " + firstBad.sha.slice(0, 8) : "";
+    annotation(blocking ? "error" : "warning", test.verdict + ": " + test.name + detail,
       location(test.file), test.failureLine ?? test.line);
   }
 }

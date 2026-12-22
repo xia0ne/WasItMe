@@ -48,6 +48,19 @@ test("GitHub annotations use workspace paths and distinguish tolerated failures 
   assert.match(blocked.stdout, /::error title=WasItMe,file=packages\/web\/cart.test.js,line=3/);
 });
 
+test("GitHub bisect annotates the introducing commit and includes its details in the summary", (t) => {
+  const repo = workspaceFixture("npm");
+  t.after(repo.cleanup);
+  repo.git("commit", "--no-gpg-sign", "-qam", "Break cart totals");
+  const sha = repo.git("rev-parse", "HEAD").slice(0, 8);
+  const result = action(repo, { base: "HEAD^", workspace: "@shop/web", bisect: "true" });
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stdout.includes("branch-only: cart total · first bad " + sha));
+  assert.ok(result.summary.includes("First bad  <code>" + sha + "</code>"));
+  assert.match(result.summary, /Break cart totals/);
+  assert.match(result.output, /failed=1\nbranch-only=1/);
+});
+
 test("GitHub verification reports verified fixes separately from initial failures", (t) => {
   const repo = workspaceFixture("pnpm", "jest", true);
   t.after(repo.cleanup);

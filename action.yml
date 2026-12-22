@@ -6,6 +6,8 @@ inputs:
     default: .
   base:
     description: Exact Git revision to compare against
+  bisect:
+    description: Locate each branch-only regression on the first-parent path from base to HEAD
   runner:
     description: vitest or jest
   workspace:

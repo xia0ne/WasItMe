@@ -11,6 +11,7 @@ const { values } = parseArgs({
   strict: false,
 });
 const verify = args.includes("--verify-fix");
+const bisect = args.includes("--bisect");
 const separator = args.indexOf("--");
 const program = separator >= 0 ? args[separator + 1] : undefined;
 const useJest = values.runner === "jest" || program === "jest";
@@ -23,9 +24,10 @@ const { existsSync, writeFileSync } = require('node:fs');`
   : `import { test, expect } from 'vitest';
 import { existsSync, writeFileSync } from 'node:fs';
 import { total } from './cart.js';`;
-const tests = imports + `
+const cart = imports + `
 
-test('cart total', () => expect(total(3, 4)).toBe(12));
+test('cart total', () => expect(total(3, 4)).toBe(12));`;
+const tests = cart + `
 test('legacy tax rule', () => expect(0.1).toBe(0.2));
 test('cold cache', () => {
   const warm = existsSync('cache');
@@ -44,6 +46,7 @@ function prepareCart(repo) {
   repo.git("add", "cart.js");
   repo.git("commit", "--no-gpg-sign", "-qm", "Add cart");
   repo.write("cart.js", verify ? correct : broken);
+  if (bisect) return;
   if (verify) {
     repo.write("math.test.js", control + "test('cart total', () => expect(total(3, 4)).toBe(12));");
   } else {
@@ -51,14 +54,31 @@ function prepareCart(repo) {
   }
 }
 
+function commitRegression(repo) {
+  repo.git("branch", "cart-base");
+  let bad;
+  for (let i = 1; i <= 8; i++) {
+    if (i === 5) {
+      repo.git("commit", "--no-gpg-sign", "-qam", "Add price and quantity in the cart total");
+      bad = repo.git("rev-parse", "HEAD");
+    } else {
+      repo.git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "Unrelated change " + i);
+    }
+  }
+  return bad;
+}
+
 const repo = values.workspace
   ? workspaceFixture(program === "pnpm" ? "pnpm" : "npm", runner, verify)
-  : fixture(verify ? control : tests, runner);
+  : fixture(verify ? control : bisect ? cart : tests, runner);
 try {
   if (!values.workspace) prepareCart(repo);
+  const expectedBad = bisect && commitRegression(repo);
   process.chdir(repo.cwd);
-  const report = await main(["--base", "HEAD", ...args]);
-  if (report?.verification) {
+  const report = await main(["--base", bisect ? "cart-base" : "HEAD", ...args]);
+  if (report && bisect) {
+    if (report.problems.length || report.failures[0]?.bisect?.firstBad?.sha !== expectedBad) process.exitCode = 1;
+  } else if (report?.verification) {
     process.exitCode = report.exitCode;
   } else if (report && values.workspace) {
     if (report.problems.length || report.failures[0]?.verdict !== "branch-only") process.exitCode = 1;
