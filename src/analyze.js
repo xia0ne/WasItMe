@@ -1,20 +1,11 @@
 import { join } from "node:path";
-import { existsSync } from "node:fs";
-import { applyTestFile, baselineInfo, testChanges, withCheckout } from "./git.js";
+import { applyTestFile, baselineInfo, hasTestFile, testChanges, withCheckout } from "./git.js";
 import { reproduce, run, selectRunner } from "./run.js";
 import { selectWorkspace } from "./workspace.js";
+import { testLookup } from "./results.js";
+import { bisect } from "./bisect.js";
 
-const key = (test) => JSON.stringify([test.file, test.name]);
 const files = (failures) => [...new Set(failures.map((t) => t.file))];
-
-function index(tests) {
-  const byName = new Map();
-  for (const test of tests) {
-    const id = key(test);
-    byName.set(id, byName.has(id) ? null : test);
-  }
-  return byName;
-}
 
 function attempt(test) {
   return {
@@ -30,9 +21,9 @@ function inconclusive(test, code, reason) {
 }
 
 function comparable(selected, result, stage, record) {
-  const matches = index(result.tests);
+  const lookup = testLookup(result.tests);
   return selected.filter((test) => {
-    const match = matches.get(key(test));
+    const match = lookup(test);
     if (result.globalProblem) {
       inconclusive(test, "run-error", "Incomplete run during " + stage);
     } else if (result.blockedFiles.has(test.file)) {
@@ -150,8 +141,8 @@ function applyTests(dir, pending, report, cwd) {
   });
 }
 
-function onBaseline(dir, test) {
-  if (existsSync(join(dir, test.file))) return true;
+function onBaseline(checkout, dir, test) {
+  if (hasTestFile(checkout, dir, test.file)) return true;
   test.baseStatus = "missing";
   inconclusive(test, "base-missing", "Missing on baseline");
   return false;
@@ -172,7 +163,8 @@ export function emptyReport() {
 
 export async function analyze(command, options, tmp, log) {
   const started = performance.now();
-  const { retries, baseRetries = 0, verifyFix } = options;
+  const { retries, verifyFix } = options;
+  const baseRetries = Math.max(options.baseRetries ?? 0, options.bisect ? 1 : 0);
   const report = emptyReport();
   if (options.applyTestsToBase || verifyFix) report.appliedTests = [];
   let selected = [];
@@ -188,17 +180,19 @@ export async function analyze(command, options, tmp, log) {
     }
   }
 
-  async function collect(dir, stage, targets = []) {
+  async function collect(dir, stage, targets = [], historical = false) {
     const start = performance.now();
     const previous = operation;
     operation = stage;
     try {
       const output = join(tmp, stage + ".json");
       const result = await run(command, dir, output, files(targets), options.timeout, runner);
-      operation = previous;
-      for (const problem of result.diagnostics) {
-        report.diagnostics.push({ ...problem, stage });
+      if (!historical) {
+        for (const problem of result.diagnostics) {
+          report.diagnostics.push({ ...problem, stage });
+        }
       }
+      operation = previous;
       return result;
     } finally {
       report.stages.push({ stage, durationMs: Math.round(performance.now() - start) });
@@ -252,11 +246,11 @@ export async function analyze(command, options, tmp, log) {
     measure("test-changes", () => annotateChanges(report, selected, cwd));
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
-    await withCheckout(report.base, join(tmp, "base"), async (dir, cache) => {
+    await withCheckout(report.base, join(tmp, "base"), async (dir, cache, checkout) => {
       if (cache) report.cache = cache;
       pending = report.appliedTests
         ? measure("apply-tests", () => applyTests(dir, pending, report, cwd))
-        : pending.filter((test) => onBaseline(dir, test));
+        : pending.filter((test) => onBaseline(checkout, dir, test));
       for (let i = 0; i <= baseRetries && pending.length; i++) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
         const stage = i ? "baseline-" + i : "baseline";
@@ -268,8 +262,12 @@ export async function analyze(command, options, tmp, log) {
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
     }, cwd, { measure, cacheDir: options.cacheDir });
+    if (options.bisect) {
+      operation = "bisect";
+      await bisect(report, { tmp, cwd, collect, measure, log, baseRetries });
+    }
   } catch (error) {
-    const gitOperation = ["workspace", "base-resolution", "checkout"].includes(operation);
+    const gitOperation = ["workspace", "base-resolution", "checkout", "bisect"].includes(operation);
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");
     report.diagnostics.push({ code, stage: operation, message: error.message });
     for (const test of selected) {

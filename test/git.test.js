@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync }
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../scripts/fixture.js";
-import { applyTestFile, baselineInfo, testChanges, withCheckout } from "../src/git.js";
+import { applyTestFile, baselineInfo, firstParentHistory, hasTestFile, testChanges, withCheckout } from "../src/git.js";
 
 function setup(t) {
   const original = process.cwd();
@@ -42,6 +42,29 @@ test("default baseline names the ref used for the merge base, explicit refs use 
   repo.git("switch", "-q", "feature");
   assert.deepEqual(baselineInfo(), { ref: "main", sha });
   assert.deepEqual(baselineInfo("main"), { ref: "main", sha: repo.git("rev-parse", "main") });
+});
+
+test("bisect follows the merge commit and rejects a base on the merged side branch", (t) => {
+  const repo = setup(t);
+  const base = repo.git("rev-parse", "HEAD");
+  repo.git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "Feature");
+  const side = repo.git("rev-parse", "HEAD");
+  repo.git("switch", "-q", "main");
+  repo.git("merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "Integrate feature", "feature");
+  const head = repo.git("rev-parse", "HEAD");
+  assert.deepEqual(firstParentHistory(base), [base, head]);
+  assert.deepEqual(firstParentHistory(head), [head]);
+  assert.throws(() => firstParentHistory(side), /first-parent history/);
+});
+
+test("historical test files must resolve within the checkout, including from subpackages", (t) => {
+  const repo = setup(t);
+  mkdirSync("app");
+  const dir = join(repo.cwd, "app");
+  symlinkSync("../math.test.js", "app/linked.test.js");
+  assert.equal(hasTestFile(repo.cwd, dir, "../math.test.js"), true);
+  assert.equal(hasTestFile(dir, dir, "../math.test.js"), false);
+  assert.equal(hasTestFile(dir, dir, "linked.test.js"), false);
 });
 
 test("combines staged and unstaged hunks, excluding deleted lines and context", (t) => {

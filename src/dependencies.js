@@ -6,6 +6,8 @@ import { basename, dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { workspaces } from "./workspace.js";
 
+export class IncompatibleCheckout extends Error {}
+
 const manifests = [
   "package.json", "package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
   "yarn.lock", "bun.lock", "bun.lockb", "npm-shrinkwrap.json",
@@ -122,7 +124,7 @@ function copyModules(root, checkout, source, destination, members, cache) {
 export function checkDependencies(root, cwd, checkout) {
   const packages = workspaces(root);
   if (checkout && !isDeepStrictEqual(packages, workspaces(checkout))) {
-    throw new Error("Workspace membership differs on the baseline.");
+    throw new IncompatibleCheckout("Workspace membership differs on the baseline.");
   }
   const members = packages && new Set(packages.map((pkg) => join(root, pkg.path)));
   const dirs = new Set();
@@ -140,7 +142,7 @@ export function checkDependencies(root, cwd, checkout) {
       if (!checkout && file !== "package.json" && file !== "pnpm-workspace.yaml") continue;
       const current = inputs(dir, file);
       if (destination && !isDeepStrictEqual(current, inputs(destination, file))) {
-        throw new Error(relative(root, join(dir, file)) +
+        throw new IncompatibleCheckout(relative(root, join(dir, file)) +
           " differs on the baseline. Cannot safely reuse dependencies.");
       }
       if (file === "package.json" && current) {
@@ -163,7 +165,7 @@ export function dependencies(root, checkout, cwd, createCache) {
     if (!existsSync(source)) continue;
     const dest = join(checkout, relative(root, source));
     if (lstatSync(dest, { throwIfNoEntry: false })) {
-      throw new Error("Baseline already contains " + relative(root, source));
+      throw new IncompatibleCheckout("Baseline already contains " + relative(root, source));
     }
     if (members) {
       cache ??= createCache?.();

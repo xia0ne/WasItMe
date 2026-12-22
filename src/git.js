@@ -12,7 +12,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join, relative, resolve as absolute } from "node:path";
-import { dependencies } from "./dependencies.js";
+import { dependencies, IncompatibleCheckout } from "./dependencies.js";
 import { openCache } from "./cache.js";
 
 function git(...args) {
@@ -47,6 +47,24 @@ export function baselineInfo(ref) {
     if (tip) return { sha: git("merge-base", "HEAD", tip), ref: name };
   }
   throw new Error("No default Git baseline found. Provide --base <ref>.");
+}
+
+// A merge represents the point at which the change reached the selected branch.
+export function firstParentHistory(base) {
+  const head = resolve("HEAD");
+  if (!head) throw new Error("Cannot resolve HEAD for --bisect.");
+  if (base === head) return [base];
+  const list = git("rev-list", "--first-parent", "--reverse", base + ".." + head);
+  const commits = list.split("\n");
+  if (!list || resolve(commits[0] + "^1") !== base) {
+    throw new Error("--bisect requires a base on the first-parent history of HEAD. Check --base and fetch the history.");
+  }
+  return [base, ...commits];
+}
+
+export function commitDetails(sha) {
+  const [subject, author] = git("show", "-s", "--no-notes", "--no-show-signature", "--format=%s%x00%an", sha).split("\0");
+  return { sha, subject, author };
 }
 
 function diff(cwd, ...args) {
@@ -125,6 +143,13 @@ export function testChanges(sha, failures, cwd = process.cwd()) {
   return changes;
 }
 
+export function hasTestFile(checkout, dir, file) {
+  const path = absolute(dir, file);
+  if (!existsSync(path)) return false;
+  const local = relative(checkout, realpathSync(path));
+  return local !== ".." && !local.startsWith("../");
+}
+
 // Runners can collect in-source tests. Only overlay standalone test files.
 export function applyTestFile(dir, file, runner, cwd = process.cwd()) {
   const parts = file.split("/");
@@ -199,7 +224,7 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
       checkout = realpathSync(checkout);
       const cwd = join(checkout, subdir);
       if (!existsSync(cwd) || realpathSync(cwd) !== cwd)
-        throw new Error("Package directory missing or linked on baseline.");
+        throw new IncompatibleCheckout("Package directory missing or linked on baseline.");
       return { root, cwd };
     });
     measure("dependencies", () => {
@@ -208,7 +233,7 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
         return cache;
       });
     });
-    const result = await callback(cwd, cache?.stats);
+    const result = await callback(cwd, cache?.stats, checkout);
     if (cache) measure("cache-save", cache.save);
     return result;
   } finally {

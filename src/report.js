@@ -137,6 +137,24 @@ function terminalDetails(test, { verbose, width, cwd }) {
   return lines.map((line) => "    " + line);
 }
 
+function bisectLines(result, markdown) {
+  const format = markdown ? code : clean;
+  const lines = ["Last good  " + format(result.lastGood.slice(0, 8))];
+  if (result.firstBad) {
+    const { sha, subject, author } = result.firstBad;
+    lines.push("First bad  " + format(sha.slice(0, 8)), "Commit  " + format(subject), "Author  " + format(author));
+  } else if (result.status === "working-tree") {
+    lines.push("Working tree only · HEAD passed");
+  } else {
+    if (result.knownBad) lines.push("Known bad  " + format(result.knownBad.slice(0, 8)));
+    lines.push("Bisect inconclusive · " + format(result.reason));
+  }
+  for (const probe of result.probes) {
+    if (probe.status === "skipped") lines.push("Skipped  " + format(probe.sha.slice(0, 8)) + " · " + format(probe.reason));
+  }
+  return lines.map((line) => (markdown ? "  - " : "    ") + line);
+}
+
 function headingLines(report, markdown, { quiet, verbose, timings }) {
   const { failures, total, base, problems } = report;
   const failed = report.totalFailures ?? failures.length;
@@ -168,6 +186,10 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
   if (report.only) {
     lines.push("Showing " + failures.length + " of " + failed + " · " + report.only.join(", "));
   }
+  if (report.bisect) {
+    const { checkedCommits, commitCount } = report.bisect;
+    lines.push("Bisect  " + checkedCommits + " of " + commitCount + " first-parent commits checked");
+  }
   if (report.failOn && !report.failOn.includes("any")) {
     lines.push("Fail on " + report.failOn.join(", ") + " · exit " + report.exitCode);
   }
@@ -196,8 +218,8 @@ export function render(report, markdown = false, options = {}) {
     if (!quiet || markdown) lines.push("");
     if (markdown) lines.push("**" + label + " (" + group.length + ")**");
     else lines.push(colored ? styleText(color, title) : title);
-    if (quiet && !markdown) continue;
     for (const test of group) {
+      if (quiet && !markdown && !test.bisect) continue;
       const file = test.line ? test.file + ":" + test.line : test.file;
       const at = test.failureLine ? file + " (failure at line " + test.failureLine + ")" : file;
       const note = changeNote(test, verbose && !markdown);
@@ -210,10 +232,11 @@ export function render(report, markdown = false, options = {}) {
         if (name.length + location.length + 7 > width) lines.push("  " + name, "    " + location);
         else lines.push("  " + name + "  ·  " + location);
         if (note) lines.push("    " + clean(note));
-        lines.push(...terminalDetails(test, {
+        if (!quiet) lines.push(...terminalDetails(test, {
           verbose, width: Math.max(24, width), cwd: report.workspace?.cwd,
         }));
       }
+      if (test.bisect) lines.push(...bisectLines(test.bisect, markdown));
     }
   }
   if (report.changeWarning && !markdown) lines.push("", "  ! " + clean(report.changeWarning));

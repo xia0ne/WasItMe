@@ -39,6 +39,15 @@
     "base": { "type": ["string", "null"] },
     "baseRef": { "type": "string" },
     "baseMode": { "enum": ["exact", "merge-base"] },
+    "bisect": {
+      "type": "object",
+      "required": ["head", "commitCount", "checkedCommits"],
+      "properties": {
+        "head": { "$ref": "#/$defs/sha" },
+        "commitCount": { "$ref": "#/$defs/count" },
+        "checkedCommits": { "$ref": "#/$defs/count" }
+      }
+    },
     "appliedTests": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
     "changeWarning": { "type": "string" },
     "durationMs": { "$ref": "#/$defs/count" },
@@ -86,6 +95,41 @@
   },
   "dependentRequired": { "only": ["totalFailures"], "verification": ["appliedTests"] },
   "$defs": {
+    "sha": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "bisectResult": {
+      "type": "object",
+      "required": ["status", "lastGood", "probes"],
+      "properties": {
+        "status": { "enum": ["found", "working-tree", "inconclusive"] },
+        "lastGood": { "$ref": "#/$defs/sha" },
+        "knownBad": { "$ref": "#/$defs/sha" },
+        "firstBad": {
+          "type": "object",
+          "required": ["sha", "subject", "author"],
+          "properties": {
+            "sha": { "$ref": "#/$defs/sha" },
+            "subject": { "type": "string" },
+            "author": { "type": "string" }
+          }
+        },
+        "reason": { "type": "string" },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sha", "status"],
+            "properties": {
+              "sha": { "$ref": "#/$defs/sha" },
+              "status": { "enum": ["good", "bad", "skipped", "unstable"] },
+              "reason": { "type": "string" }
+            }
+          }
+        }
+      },
+      "if": { "properties": { "status": { "const": "found" } } },
+      "then": { "required": ["firstBad"] },
+      "else": { "not": { "required": ["firstBad"] } }
+    },
     "count": { "type": "integer", "minimum": 0 },
     "position": { "type": "integer", "minimum": 1 },
     "verdict": { "enum": ["branch-only", "also-on-base", "retry-passed", "unknown"] },
@@ -105,7 +149,10 @@
     "failure": {
       "type": "object",
       "$ref": "#/$defs/comparison",
-      "properties": { "verdict": { "$ref": "#/$defs/verdict" } }
+      "properties": {
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "bisect": { "$ref": "#/$defs/bisectResult" }
+      }
     },
     "verification": {
       "type": "object",

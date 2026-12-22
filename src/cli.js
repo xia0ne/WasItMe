@@ -19,6 +19,7 @@ const help =
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
+  "  --bisect           Locate regressions on the first-parent path from base to HEAD\n" +
   "  --no-config        Ignore wasitme.config.json at the Git root\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --verify-fix        Verify every current test against the Git baseline\n" +
@@ -64,6 +65,7 @@ function parseOptions(args, program, inspecting) {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       base: { type: "string" },
+      bisect: { type: "boolean" },
       runner: { type: "string" },
       workspace: { type: "string", multiple: true },
       "apply-tests-to-base": { type: "boolean" },
@@ -107,6 +109,7 @@ function parseOptions(args, program, inspecting) {
     throw new Error("--github cannot be combined with --json, --markdown or --verbose.");
   }
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
+  if (values.bisect && values["verify-fix"]) throw new Error("Choose --bisect or --verify-fix.");
   if (values.workspace && (values.workspace.length !== 1 || !values.workspace[0].trim())) {
     throw new Error("Specify one package name or path with --workspace.");
   }
@@ -190,6 +193,7 @@ export async function main(argv) {
       command,
       {
         base: values.base,
+        bisect: values.bisect,
         runner: values.runner,
         workspace: values.workspace?.[0],
         applyTestsToBase: values["apply-tests-to-base"],

@@ -123,6 +123,16 @@ function mapStatus(status) {
   return null;
 }
 
+export function testLookup(tests) {
+  const key = (test) => JSON.stringify([test.file, test.name]);
+  const byName = new Map();
+  for (const test of tests) {
+    const id = key(test);
+    byName.set(id, byName.has(id) ? null : test);
+  }
+  return (test) => byName.get(key(test));
+}
+
 export function parseResults(report, cwd, format) {
   const result = {
     tests: [],
