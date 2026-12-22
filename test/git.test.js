@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../scripts/fixture.js";
-import { baselineInfo, testChanges } from "../src/git.js";
+import { baselineInfo, testChanges, withCheckout } from "../src/git.js";
 
 function setup(t) {
   const original = process.cwd();
@@ -81,4 +82,34 @@ test("omits ambiguous index deletions and files outside the checkout", (t) => {
     { file: "package.json" },
   ]);
   assert.deepEqual([...changes.keys()], ["package.json"]);
+});
+
+test("read-only Git metadata uses a temporary local clone with the requested revision", async (t) => {
+  if (process.getuid() === 0) return t.skip("root can write to mode 0555 directories");
+  const repo = setup(t);
+  const { sha } = baselineInfo();
+  repo.write("math.test.js", "new content");
+  repo.git("commit", "--no-gpg-sign", "-qam", "Change tests");
+  repo.write("math.test.js", "pending edits");
+  const checkout = join(repo.cwd, "temporary-base");
+  const permissions = statSync(".git").mode;
+  chmodSync(".git", 0o555);
+  try {
+    await assert.rejects(
+      withCheckout(sha, checkout, async (dir) => {
+        assert.ok(statSync(join(dir, ".git")).isDirectory());
+        assert.equal(repo.git("-C", dir, "rev-parse", "HEAD"), sha);
+        const contents = readFileSync(join(dir, "math.test.js"), "utf8");
+        assert.equal(contents, "one\ntwo\nthree\nfour\nfive\n");
+        assert.ok(existsSync(join(dir, "node_modules/vitest")));
+        throw Error("interrupted comparison");
+      }),
+      /interrupted comparison/,
+    );
+    assert.equal(existsSync(checkout), false);
+    assert.equal(existsSync(".git/worktrees"), false);
+    assert.equal(readFileSync("math.test.js", "utf8"), "pending edits");
+  } finally {
+    chmodSync(".git", permissions);
+  }
 });

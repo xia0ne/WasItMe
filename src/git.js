@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { dirname, join, relative } from "node:path";
 
@@ -169,13 +178,38 @@ function dependencies(root, checkout) {
   }
 }
 
+function canRegisterWorktree() {
+  const common = git("rev-parse", "--git-common-dir");
+  const worktrees = join(common, "worktrees");
+  try {
+    accessSync(existsSync(worktrees) ? worktrees : common, constants.W_OK);
+    return true;
+  } catch (error) {
+    if (["EACCES", "EPERM", "EROFS"].includes(error.code)) return false;
+    throw error;
+  }
+}
+
+// Agent sandboxes may allow reading Git objects but protect the project's .git directory.
+function cloneBaseline(root, checkout, sha) {
+  const env = { ...process.env };
+  for (const key of git("rev-parse", "--local-env-vars").split("\n")) delete env[key];
+  const options = { env, stdio: "pipe" };
+  const args = ["clone", "--quiet", "--shared", "--no-checkout", "--", root, checkout];
+  execFileSync("git", args, options);
+  execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", sha], options);
+}
+
 export async function withCheckout(sha, checkout, callback) {
   const root = realpathSync(git("rev-parse", "--show-toplevel"));
   const subdir = relative(root, process.cwd());
   if (subdir === ".." || subdir.startsWith("../"))
     throw new Error("Working directory outside the Git root.");
-  git("worktree", "add", "--quiet", "--detach", checkout, sha);
+  const registered = canRegisterWorktree();
+  if (registered) git("worktree", "add", "--quiet", "--detach", checkout, sha);
+  else mkdirSync(checkout);
   try {
+    if (!registered) cloneBaseline(root, checkout, sha);
     checkout = realpathSync(checkout);
     const cwd = join(checkout, subdir);
     if (!existsSync(cwd) || realpathSync(cwd) !== cwd)
@@ -183,6 +217,7 @@ export async function withCheckout(sha, checkout, callback) {
     dependencies(root, checkout);
     return await callback(cwd);
   } finally {
-    git("worktree", "remove", "--force", checkout);
+    if (registered) git("worktree", "remove", "--force", checkout);
+    else rmSync(checkout, { recursive: true, force: true });
   }
 }
