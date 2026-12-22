@@ -181,14 +181,16 @@ function dependencies(root, checkout) {
   }
 }
 
-// Vitest can also collect in-source tests. Only overlay standalone test files.
-export function applyTestFile(dir, file) {
+// Runners can collect in-source tests. Only overlay standalone test files.
+export function applyTestFile(dir, file, runner) {
   const parts = file.split("/");
+  const jestTest = runner === "jest" && parts.includes("__tests__");
   if (
     parts.some((part) => /^(?:|\.|\.\.|\.git|node_modules)$/i.test(part)) ||
-    !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)
+    !/\.[cm]?[jt]sx?$/.test(file) ||
+    (!jestTest && !/\.(test|spec)\.[^.]+$/.test(file))
   ) {
-    throw new Error("Expected a local *.test.* or *.spec.* test file: " + file);
+    throw new Error("Expected a local standalone test file: " + file);
   }
   let source = process.cwd();
   let target = dir;

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { applyTestFile, baselineInfo, testChanges, withCheckout } from "./git.js";
-import { reproduce, run } from "./run.js";
+import { reproduce, run, selectRunner } from "./run.js";
 
 const key = (test) => JSON.stringify([test.file, test.name]);
 const files = (failures) => [...new Set(failures.map((t) => t.file))];
@@ -38,6 +38,10 @@ function comparable(selected, result, stage, record) {
       inconclusive(test, "suite-error", "Suite error during " + stage);
     } else if (match === null) {
       inconclusive(test, "duplicate-name", "Duplicate test name during " + stage);
+    } else if (match?.retried) {
+      if (record) record(test, match);
+      test.verdict = "unknown";
+      inconclusive(test, "runner-retry", "Runner retried this test during " + stage);
     } else {
       return record ? record(test, match) : true;
     }
@@ -129,7 +133,7 @@ function applyTests(dir, pending, report) {
   const applied = new Set();
   for (const file of files(pending)) {
     try {
-      applyTestFile(dir, file);
+      applyTestFile(dir, file, report.runner);
       applied.add(file);
     } catch (error) {
       report.diagnostics.push({
@@ -172,6 +176,7 @@ export async function analyze(command, options, tmp, log) {
   const report = emptyReport();
   if (options.applyTestsToBase || verifyFix) report.appliedTests = [];
   let selected = [];
+  let runner;
   let operation = "initial";
   async function collect(dir, stage, targets = []) {
     const start = performance.now();
@@ -179,7 +184,7 @@ export async function analyze(command, options, tmp, log) {
     operation = stage;
     try {
       const output = join(tmp, stage + ".json");
-      const result = await run(command, dir, output, files(targets), options.timeout);
+      const result = await run(command, dir, output, files(targets), options.timeout, runner);
       operation = previous;
       for (const problem of result.diagnostics) {
         report.diagnostics.push({ ...problem, stage });
@@ -191,6 +196,8 @@ export async function analyze(command, options, tmp, log) {
   }
 
   try {
+    runner = selectRunner(command, options.runner);
+    report.runner = runner.id;
     log("Running tests…");
     const first = await collect(cwd, "initial");
     report.total = first.tests.length;
@@ -203,7 +210,7 @@ export async function analyze(command, options, tmp, log) {
         column: t.column,
         locationKind: t.locationKind,
         failureLine: t.failureLine,
-        reproduce: reproduce(command, t),
+        reproduce: reproduce(command, t, runner),
         error: t.error,
         verdict: "unknown",
         retries: [],

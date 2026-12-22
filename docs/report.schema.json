@@ -8,6 +8,7 @@
   ],
   "properties": {
     "schemaVersion": { "const": 1 },
+    "runner": { "enum": ["vitest", "jest"] },
     "exitCode": { "enum": [0, 1, 2] },
     "failOn": {
       "oneOf": [

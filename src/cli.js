@@ -6,8 +6,9 @@ import { analyze, emptyReport } from "./analyze.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
-  "WasItMe · Check Vitest failures against Git\n\n" +
-  "  wasitme [options] [-- vitest run | npm test | pnpm test | yarn test]\n\n" +
+  "WasItMe · Check Vitest or Jest failures against Git\n\n" +
+  "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n\n" +
+  "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --verify-fix        Verify every current test against the Git baseline\n" +
@@ -48,6 +49,7 @@ function parseOptions(args) {
     options: {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
+      runner: { type: "string" },
       "apply-tests-to-base": { type: "boolean" },
       "verify-fix": { type: "boolean" },
       retries: { type: "string", default: "1" },
@@ -122,6 +124,7 @@ export async function main(argv) {
       command,
       {
         base: values.base,
+        runner: values.runner,
         applyTestsToBase: values["apply-tests-to-base"],
         verifyFix: values["verify-fix"],
         retries: Number(values.retries),

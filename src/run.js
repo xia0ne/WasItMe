@@ -2,64 +2,74 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { parseVitest } from "./vitest.js";
+import { jest } from "./jest.js";
+import { vitest } from "./vitest.js";
 
 function runnerError(diagnosticCode, message) {
   return Object.assign(new Error(message), { diagnosticCode });
 }
 
-function findVitest(dir) {
+const runners = { vitest, jest };
+
+export function selectRunner(command, requested) {
+  const [program] = command;
+  if (requested !== undefined && !Object.hasOwn(runners, requested)) {
+    throw runnerError("usage", "--runner expects vitest or jest.");
+  }
+  if (Object.hasOwn(runners, program)) {
+    if (requested && requested !== program) {
+      throw runnerError("usage", "--runner conflicts with the test command.");
+    }
+    return runners[program];
+  }
+  if (program && !["npm", "pnpm", "yarn"].includes(program)) {
+    throw runnerError("usage", "Supported commands: vitest run, jest, npm test, pnpm test, yarn test.");
+  }
+  if (requested) return runners[requested];
+  // Only infer an unambiguous script. Wrappers can specify --runner explicitly.
+  if (program && existsSync("package.json")) {
+    const script = JSON.parse(readFileSync("package.json", "utf8")).scripts?.test;
+    if (/^\s*jest(?:\s|$)/.test(script)) return jest;
+  }
+  return vitest;
+}
+
+function findRunner(dir, runner) {
   while (true) {
-    const bin = join(dir, "node_modules/vitest/vitest.mjs");
+    const bin = join(dir, "node_modules", runner.bin);
     if (existsSync(bin)) return bin;
-    if (existsSync(join(dir, ".git")) || dir === dirname(dir))
+    if (existsSync(join(dir, ".git")) || dir === dirname(dir)) {
       throw runnerError(
-        "missing-vitest",
-        "Install Vitest in this project first, or pass -- pnpm test.",
+        "missing-" + runner.id,
+        "Install " + runner.label + " in this project first, or pass -- pnpm test.",
       );
+    }
     dir = dirname(dir);
   }
 }
 
-function invocation(command, files) {
-  const [program = "vitest", ...args] = command;
-  const runner = program === "vitest";
-  if (!runner && !["npm", "pnpm", "yarn"].includes(program)) {
-    throw runnerError("usage", "Supported commands: vitest run, npm test, pnpm test, yarn test.");
-  }
-  if (args[0] === "run") args.shift();
-  if (!runner) {
+function invocation(runner, command, files, output) {
+  const [program = runner.id, ...args] = command;
+  const direct = program === runner.id;
+  if (args[0] === "run" && program !== "jest") args.shift();
+  if (!direct) {
     if (args.shift() !== "test") throw runnerError("usage", "Expected a package manager test script.");
     if (args[0] === "--") args.shift();
   }
-  if (
-    args.some(
-      (arg) =>
-        /^--(watch|reporter|outputFile|output-file|root|dir|update|ui|mergeReports|standalone)(=|$)/.test(
-          arg,
-        ) || ["-w", "-u"].includes(arg),
-    )
-  ) {
-    throw runnerError(
-      "usage",
-      "WasItMe manages the Vitest root, run mode and JSON reporter. Remove conflicting options.",
-    );
+  const conflict = args.find((arg) => runner.conflicts(arg));
+  if (conflict) {
+    throw runnerError("usage", "Unsupported " + runner.label + " option: " + conflict);
   }
-  if (files.length) {
-    // Vitest ORs positional filters. Replace leading file filters, preserving options and their values.
-    while (args.length && !args[0].startsWith("-")) args.shift();
-    args.unshift(...files.map((file) => "./" + file));
-  }
-  if (runner) return [program, ...args];
-  return [program, "test", ...(program === "npm" ? ["--"] : []), ...args];
+  const flags = runner.arguments(args, files, output);
+  if (direct) return [program, ...flags];
+  return [program, "test", ...(program === "npm" ? ["--"] : []), ...flags];
 }
 
-export function reproduce(command, test) {
-  // Location filters refer to declarations. A stack frame may point inside the test body.
-  const target =
-    test.locationKind === "definition" && test.line ? test.file + ":" + test.line : test.file;
-  const [program, ...args] = invocation(command, [target]);
-  const argv = program === "vitest" ? ["npx", "--no-install", "vitest", "run"] : [program];
+export function reproduce(command, test, runner = selectRunner(command)) {
+  const [program, ...args] = invocation(runner, command, [runner.target(test)]);
+  const direct = program === runner.id;
+  const argv = direct ? ["npx", "--no-install", program] : [program];
+  if (direct && runner === vitest) argv.push("run");
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (/^(?:-t|--testNamePattern|--test-name-pattern|--shard)(?:=|$)/.test(arg)) {
@@ -68,7 +78,7 @@ export function reproduce(command, test) {
       argv.push(arg);
     }
   }
-  if (program !== "vitest") argv.push("--run");
+  if (!direct && runner === vitest) argv.push("--run");
   // Parameterized cases share a declaration line. Match the entire reported name literally.
   const name = test.name
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -122,14 +132,10 @@ async function waitForRunner(child, timeoutSeconds) {
   }
 }
 
-export async function run(command, cwd, output, files = [], timeoutSeconds) {
-  const [program, ...args] = invocation(command, files);
-  if (program === "vitest") args.unshift(findVitest(cwd));
-  // Only the initial report supplies the source links shown to the user.
-  if (!files.length && !args.some((arg) => /^--(?:no-)?include-?task-?location(?:=|$)/i.test(arg))) {
-    args.push("--includeTaskLocation");
-  }
-  args.push("--run", "--reporter=json", "--outputFile=" + output);
+export async function run(command, cwd, output, files = [], timeoutSeconds, runner = selectRunner(command)) {
+  const [program, ...args] = invocation(runner, command, files, output);
+  const direct = program === runner.id;
+  if (direct) args.unshift(findRunner(cwd, runner));
   const env = {
     ...process.env,
     PWD: cwd,
@@ -143,7 +149,7 @@ export async function run(command, cwd, output, files = [], timeoutSeconds) {
   }
   // Never inherit a Git index or worktree override in the comparison checkout.
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete env[key];
-  const child = spawn(program === "vitest" ? process.execPath : program, args, {
+  const child = spawn(direct ? process.execPath : program, args, {
     cwd,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -159,11 +165,11 @@ export async function run(command, cwd, output, files = [], timeoutSeconds) {
   if (!existsSync(output))
     throw runnerError(
       "missing-report",
-      "No Vitest JSON report (exit " + code + "). Check the command.\n" + tail.trim(),
+      "No " + runner.label + " JSON report (exit " + code + "). Check the command.\n" + tail.trim(),
     );
   let report;
   try {
-    report = parseVitest(JSON.parse(readFileSync(output, "utf8")), cwd);
+    report = runner.parse(JSON.parse(readFileSync(output, "utf8")), cwd);
   } catch (error) {
     throw runnerError("invalid-report", error.message);
   }

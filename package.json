@@ -26,6 +26,7 @@
     "demo": "node scripts/demo.js"
   },
   "devDependencies": {
+    "jest": "30.5.2",
     "vitest": "4.1.12"
   }
 }
