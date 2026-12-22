@@ -35,6 +35,10 @@ test("checks the same failing tests without disturbing uncommitted edits or leav
   const report = JSON.parse(result.stdout);
   assert.equal(report.base, repo.git("rev-parse", "main"));
   assert.equal(report.failures[0].verdict, "branch-only");
+  assert.equal(report.failures[0].locationKind, "definition");
+  assert.equal(report.failures[0].line, 1);
+  assert.ok(report.failures[0].reproduce.includes("./math.test.js:1"));
+  assert.ok(report.durationMs > 0);
   assert.equal(report.failures[0].runs.base.length, 1);
   assert.ok(Number.isFinite(report.failures[0].runs.current[0].durationMs));
   assert.equal(repo.git("diff"), edits);

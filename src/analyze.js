@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { baseline, withCheckout } from "./git.js";
-import { run } from "./run.js";
+import { reproduce, run } from "./run.js";
 
 const key = (test) => JSON.stringify([test.file, test.name]);
 const files = (failures) => [...new Set(failures.map((t) => t.file))];
@@ -85,6 +85,7 @@ function checkBaseline(test) {
 }
 
 export async function analyze(command, options, tmp, log) {
+  const started = performance.now();
   const cwd = process.cwd();
   const { retries, baseRetries = 0 } = options;
   const report = { total: 0, base: null, failures: [], problems: [], stages: [] };
@@ -114,6 +115,11 @@ export async function analyze(command, options, tmp, log) {
       .map((t) => ({
         file: t.file,
         name: t.name,
+        line: t.line,
+        column: t.column,
+        locationKind: t.locationKind,
+        failureLine: t.failureLine,
+        reproduce: reproduce(command, t),
         error: t.error,
         verdict: "unknown",
         retries: [],
@@ -155,6 +161,8 @@ export async function analyze(command, options, tmp, log) {
         inconclusive(test, "comparison-error", "Comparison interrupted");
       }
     }
+  } finally {
+    report.durationMs = Math.round(performance.now() - started);
   }
   return report;
 }

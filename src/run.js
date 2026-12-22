@@ -14,7 +14,7 @@ function findVitest(dir) {
   }
 }
 
-function invocation(command, cwd, files) {
+function invocation(command, files) {
   const [program = "vitest", ...args] = command;
   const runner = program === "vitest";
   if (!runner && !["npm", "pnpm", "yarn"].includes(program)) {
@@ -42,8 +42,30 @@ function invocation(command, cwd, files) {
     while (args.length && !args[0].startsWith("-")) args.shift();
     args.unshift(...files.map((file) => "./" + file));
   }
-  if (runner) return [process.execPath, findVitest(cwd), ...args];
+  if (runner) return [program, ...args];
   return [program, "test", ...(program === "npm" ? ["--"] : []), ...args];
+}
+
+export function reproduce(command, test) {
+  // Location filters refer to declarations. A stack frame may point inside the test body.
+  const target =
+    test.locationKind === "definition" && test.line ? test.file + ":" + test.line : test.file;
+  const [program, ...args] = invocation(command, [target]);
+  const argv = program === "vitest" ? ["npx", "--no-install", "vitest", "run"] : [program];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (/^(?:-t|--testNamePattern|--test-name-pattern|--shard)(?:=|$)/.test(arg)) {
+      if (!arg.includes("=")) i++;
+    } else if (arg !== "--run") {
+      argv.push(arg);
+    }
+  }
+  if (program !== "vitest") argv.push("--run");
+  // Parameterized cases share a declaration line. Match the entire reported name literally.
+  const name = test.name
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\p{Cc}/gu, (c) => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0"));
+  return [...argv, "-t", "^" + name + "$"];
 }
 
 async function waitForRunner(child, timeoutSeconds) {
@@ -93,7 +115,12 @@ async function waitForRunner(child, timeoutSeconds) {
 }
 
 export async function run(command, cwd, output, files = [], timeoutSeconds) {
-  const [program, ...args] = invocation(command, cwd, files);
+  const [program, ...args] = invocation(command, files);
+  if (program === "vitest") args.unshift(findVitest(cwd));
+  // Only the initial report supplies the source links shown to the user.
+  if (!files.length && !args.some((arg) => /^--(?:no-)?include-?task-?location(?:=|$)/i.test(arg))) {
+    args.push("--includeTaskLocation");
+  }
   args.push("--run", "--reporter=json", "--outputFile=" + output);
   const env = {
     ...process.env,
@@ -108,7 +135,7 @@ export async function run(command, cwd, output, files = [], timeoutSeconds) {
   }
   // Never inherit a Git index or worktree override in the comparison checkout.
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete env[key];
-  const child = spawn(program, args, {
+  const child = spawn(program === "vitest" ? process.execPath : program, args, {
     cwd,
     env,
     stdio: ["ignore", "pipe", "pipe"],
