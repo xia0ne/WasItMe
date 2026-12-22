@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const cli = fileURLToPath(new URL("../bin/wasitme.js", import.meta.url));
 
-export function fixture(source) {
+export function fixture(source, runner = "vitest") {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "wasitme sample ")));
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const write = (file, text) => writeFileSync(join(cwd, file), text);
@@ -15,10 +15,9 @@ export function fixture(source) {
     git("init", "-q", "-b", "main");
     git("config", "user.name", "WasItMe Fixture");
     git("config", "user.email", "fixture@example.invalid");
-    write(
-      "package.json",
-      JSON.stringify({ private: true, type: "module", scripts: { test: "vitest run" } }),
-    );
+    const type = runner === "jest" ? "commonjs" : "module";
+    const test = runner === "jest" ? "jest" : "vitest run";
+    write("package.json", JSON.stringify({ private: true, type, scripts: { test } }));
     write(".gitignore", "node_modules\n");
     write("math.test.js", source);
     git("add", ".");

@@ -1,10 +1,22 @@
+import { parseArgs } from "node:util";
 import { main } from "../src/cli.js";
 import { fixture } from "./fixture.js";
 
-// A real two-revision project. No network, timer races, or canned runner output.
-const tests = `import { test, expect } from 'vitest';
+const cwd = process.cwd();
+const args = process.argv.slice(2);
+const { values } = parseArgs({ args, options: { runner: { type: "string" } }, strict: false });
+const verify = args.includes("--verify-fix");
+const separator = args.indexOf("--");
+const useJest = values.runner === "jest" || (separator >= 0 && args[separator + 1] === "jest");
+
+// Both demos run the same cases using the runner's native module format.
+const imports = useJest
+  ? `const { total } = require('./cart.js');
+const { existsSync, writeFileSync } = require('node:fs');`
+  : `import { test, expect } from 'vitest';
 import { existsSync, writeFileSync } from 'node:fs';
-import { total } from './cart.js';
+import { total } from './cart.js';`;
+const tests = imports + `
 
 test('cart total', () => expect(total(3, 4)).toBe(12));
 test('legacy tax rule', () => expect(0.1).toBe(0.2));
@@ -14,16 +26,13 @@ test('cold cache', () => {
   expect(warm).toBe(true);
 });`;
 
-const cwd = process.cwd();
-const args = process.argv.slice(2);
-const verify = args.includes("--verify-fix");
-const correct = "export const total = (price, quantity) => price * quantity;";
-const broken = "export const total = (price, quantity) => price + quantity;";
-const control = `import { test, expect } from 'vitest';
-import { total } from './cart.js';
+const declaration = useJest ? "exports.total" : "export const total";
+const correct = declaration + " = (price, quantity) => price * quantity;";
+const broken = declaration + " = (price, quantity) => price + quantity;";
+const control = imports + `
 test('two items at two dollars', () => expect(total(2, 2)).toBe(4));
 `;
-const repo = fixture(verify ? control : tests);
+const repo = fixture(verify ? control : tests, useJest ? "jest" : "vitest");
 try {
   repo.write("cart.js", verify ? broken : correct);
   repo.git("add", "cart.js");
