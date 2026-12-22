@@ -97,15 +97,21 @@ export function workspaces(root) {
   return members.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+export function findGitRoot() {
+  let root = process.cwd();
+  while (!existsSync(join(root, ".git"))) {
+    if (root === dirname(root)) return;
+    root = dirname(root);
+  }
+  return root;
+}
+
 export function selectWorkspace(selector) {
   const cwd = process.cwd();
-  let root = cwd;
-  while (!existsSync(join(root, ".git"))) {
-    if (root === dirname(root)) {
-      if (selector === undefined) return;
-      throw new Error("--workspace requires a Git working tree.");
-    }
-    root = dirname(root);
+  const root = findGitRoot();
+  if (!root) {
+    if (selector === undefined) return;
+    throw new Error("--workspace requires a Git working tree.");
   }
   if (selector === undefined && (root === cwd || !existsSync(join(cwd, "package.json")))) return;
   const members = workspaces(root) ?? [];

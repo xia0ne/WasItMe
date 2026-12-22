@@ -26,7 +26,9 @@ for (const [manager, runner] of [["npm", "vitest"], ["pnpm", "jest"]]) {
     t.after(repo.cleanup);
     const before = repo.git("worktree", "list", "--porcelain");
     const edits = repo.git("diff");
-    const report = run(repo.web, "--runner", runner, "--base-retries=1");
+    repo.write("wasitme.config.json", JSON.stringify({ runner, baseRetries: 1, failOn: "branch-only" }));
+    const report = run(repo.web);
+    assert.deepEqual(report.failOn, ["branch-only"]);
     assert.equal(report.exitCode, 1, JSON.stringify(report));
     assert.deepEqual(report.workspace, { name: "@shop/web", path: "packages/web", cwd: "." });
     assert.equal(report.failures[0].verdict, "branch-only");

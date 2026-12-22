@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
+import { projectDefaults } from "./config.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
@@ -11,6 +12,7 @@ const help =
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
+  "  --no-config        Ignore wasitme.config.json at the Git root\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --verify-fix        Verify every current test against the Git baseline\n" +
   "  --retries <n>      Retry selected files 1–5 times (default: 1)\n" +
@@ -46,7 +48,7 @@ function exitCode(report, failOn) {
   return selected.length ? 1 : 0;
 }
 
-function parseOptions(args) {
+function parseOptions(args, program) {
   const { values } = parseArgs({
     args,
     options: {
@@ -56,8 +58,9 @@ function parseOptions(args) {
       workspace: { type: "string", multiple: true },
       "apply-tests-to-base": { type: "boolean" },
       "verify-fix": { type: "boolean" },
-      retries: { type: "string", default: "1" },
-      "base-retries": { type: "string", default: "0" },
+      "no-config": { type: "boolean" },
+      retries: { type: "string" },
+      "base-retries": { type: "string" },
       timeout: { type: "string" },
       only: { type: "string" },
       "fail-on": { type: "string" },
@@ -75,6 +78,9 @@ function parseOptions(args) {
     console.log(help);
     return;
   }
+  projectDefaults(values, program);
+  values.retries ??= "1";
+  values["base-retries"] ??= "0";
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
   if (values.workspace && (values.workspace.length !== 1 || !values.workspace[0].trim())) {
@@ -125,7 +131,7 @@ export async function main(argv) {
   let report = emptyReport();
   let tmp;
   try {
-    options = parseOptions(args);
+    options = parseOptions(args, command[0]);
     if (!options) return;
     const { values } = options;
     tmp = mkdtempSync(join(tmpdir(), "wasitme-"));

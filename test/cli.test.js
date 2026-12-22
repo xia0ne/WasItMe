@@ -43,6 +43,42 @@ function repaired(t) {
   return repo;
 }
 
+test("project defaults respect explicit test commands, flags and verification policy", (t) => {
+  const repo = repaired(t);
+  repo.write("wasitme.config.json", JSON.stringify({
+    base: "HEAD", runner: "jest", retries: 2, baseRetries: 1, timeout: 15, failOn: "branch-only",
+  }));
+  const result = run(repo, "--verify-fix", "--", "vitest", "run", "new.test.js");
+  assert.equal(result.status, 0, result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.baseRef, "HEAD");
+  assert.equal(report.runner, "vitest");
+  assert.equal(report.verification[0].runs.current.length, 3);
+  assert.equal(report.verification[0].runs.base.length, 2);
+  assert.deepEqual(report.failOn, ["any"]);
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  const override = run(repo, "--runner=vitest", "--base=main", "--retries=1", "--fail-on=also-on-base");
+  assert.equal(override.status, 0, override.stdout);
+  const changed = JSON.parse(override.stdout);
+  assert.deepEqual(changed.failOn, ["also-on-base"]);
+  assert.equal(changed.baseRef, "main");
+  assert.equal(changed.failures[0].retries.length, 1);
+});
+
+test("malformed and unsupported configuration fails before tests and --no-config bypasses it", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  for (const invalid of ["{", "null", '{"timeout":"1"}', '{"retry":1}', '{"retries":0}']) {
+    repo.write("wasitme.config.json", invalid);
+    const result = run(repo);
+    assert.equal(result.status, 2);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.stages, []);
+    assert.equal(report.diagnostics[0].code, "usage");
+  }
+  assert.equal(run(repo, "--no-config").status, 0);
+});
+
 test("--verify-fix applies a new passing test to old code and checks both retry counts", (t) => {
   const repo = repaired(t);
   const before = repo.git("worktree", "list", "--porcelain");
