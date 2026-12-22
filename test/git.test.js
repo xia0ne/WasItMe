@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { test } from "node:test";
+import { fixture } from "../scripts/fixture.js";
+import { baselineInfo, testChanges } from "../src/git.js";
+
+function setup(t) {
+  const original = process.cwd();
+  const repo = fixture("one\ntwo\nthree\nfour\nfive\n");
+  process.chdir(repo.cwd);
+  t.after(() => {
+    process.chdir(original);
+    repo.cleanup();
+  });
+  return repo;
+}
+
+test("default baseline names the ref used for the merge base, explicit refs use the tip", (t) => {
+  const repo = setup(t);
+  const sha = repo.git("rev-parse", "HEAD");
+  repo.git("switch", "-q", "main");
+  repo.git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "Advance main");
+  repo.git("switch", "-q", "feature");
+  assert.deepEqual(baselineInfo(), { ref: "main", sha });
+  assert.deepEqual(baselineInfo("main"), { ref: "main", sha: repo.git("rev-parse", "main") });
+});
+
+test("combines staged and unstaged hunks, excluding deleted lines and context", (t) => {
+  const repo = setup(t);
+  repo.git("config", "diff.interHunkContext", "10");
+  repo.git("config", "diff.external", "missing-diff-command");
+  const file = "math.test.js";
+  repo.write(file, "ONE\nNEW\ntwo\nthree\nfour\nfive\n");
+  repo.git("add", file);
+  repo.write(file, "ONE\nNEW\ntwo\nfour\nFIVE\n");
+  const before = repo.git("status", "--porcelain");
+  const changes = testChanges(baselineInfo().sha, [{ file }, { file }, { file: "package.json" }]);
+  assert.equal(changes.size, 2);
+  assert.deepEqual(changes.get(file), { status: "modified", changedLines: [[1, 2], [5, 5]] });
+  assert.deepEqual(changes.get("package.json"), { status: "unchanged", changedLines: [] });
+  assert.equal(repo.git("status", "--porcelain"), before);
+});
+
+test("treats pathspec characters literally for staged and untracked files in subdirectories", (t) => {
+  const repo = setup(t);
+  mkdirSync("app");
+  repo.write("app/new [a].test.js", "one\ntwo\n");
+  repo.write("app/new a.test.js", "one");
+  repo.git("add", "app/new a.test.js");
+  process.chdir("app");
+  const changes = testChanges(baselineInfo().sha, [
+    { file: "new [a].test.js" },
+    { file: "new a.test.js" },
+  ]);
+  assert.deepEqual(changes.get("new [a].test.js"), { status: "added", changedLines: [[1, 2]] });
+  assert.deepEqual(changes.get("new a.test.js"), { status: "added", changedLines: [[1, 1]] });
+});
+
+test("preserves rename sources across directories for staged and committed moves", (t) => {
+  const repo = setup(t);
+  repo.git("config", "diff.relative", "true");
+  repo.git("config", "diff.renames", "false");
+  mkdirSync("app");
+  const file = "test \t[1]\n.test.js";
+  repo.git("mv", "math.test.js", "app/" + file);
+  process.chdir("app");
+  const { sha } = baselineInfo();
+  const renamed = { status: "renamed", previousFile: "../math.test.js", changedLines: [] };
+  assert.deepEqual(testChanges(sha, [{ file }]).get(file), renamed);
+  repo.git("commit", "--no-gpg-sign", "-qm", "Move tests");
+  repo.write("app/" + file, "one\ntwo\nTHREE\nfour\nfive\n");
+  assert.deepEqual(testChanges(sha, [{ file }]).get(file), { ...renamed, changedLines: [[3, 3]] });
+});
+
+test("omits ambiguous index deletions and files outside the checkout", (t) => {
+  const repo = setup(t);
+  repo.git("rm", "--cached", "math.test.js");
+  const changes = testChanges(baselineInfo().sha, [
+    { file: "math.test.js" },
+    { file: "../outside.test.js" },
+    { file: "package.json" },
+  ]);
+  assert.deepEqual([...changes.keys()], ["package.json"]);
+});

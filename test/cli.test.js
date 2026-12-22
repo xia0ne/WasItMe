@@ -34,6 +34,10 @@ test("checks the same failing tests without disturbing uncommitted edits or leav
   assert.equal(result.status, 1, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.base, repo.git("rev-parse", "main"));
+  assert.equal(report.baseRef, "main");
+  assert.equal(report.baseMode, "merge-base");
+  assert.equal(report.failures[0].fileChange, "modified");
+  assert.deepEqual(report.failures[0].changedLines, [1]);
   assert.equal(report.failures[0].verdict, "branch-only");
   assert.equal(report.failures[0].locationKind, "definition");
   assert.equal(report.failures[0].line, 1);
@@ -107,7 +111,35 @@ test("a new test file cannot block comparison of existing failures", (t) => {
   const report = JSON.parse(result.stdout);
   assert.deepEqual(report.problems, []);
   assert.equal(report.failures.find((f) => f.file === "new.test.js").baseStatus, "missing");
+  assert.equal(report.failures.find((f) => f.file === "new.test.js").fileChange, "added");
   assert.equal(report.failures.find((f) => f.file === "math.test.js").verdict, "branch-only");
+});
+
+test("marks the specific failing line touched by a diff without changing attribution", (t) => {
+  const source = [
+    "import { test, expect } from 'vitest';",
+    "test('subtotal', () => {",
+    "  expect(4).toBe(4);",
+    "});",
+    "test('tax', () => { throw Error('existing'); });",
+  ].join("\n");
+  const repo = fixture(source);
+  t.after(repo.cleanup);
+  repo.write("math.test.js", source.replace("toBe(4)", "toBe(5)"));
+  const result = run(repo, "--base", "HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  const { baseRef, baseMode, failures } = JSON.parse(result.stdout);
+  assert.equal(baseRef, "HEAD");
+  assert.equal(baseMode, "exact");
+  const subtotal = failures.find((item) => item.name === "subtotal");
+  assert.equal(subtotal.verdict, "branch-only");
+  assert.equal(subtotal.line, 2);
+  assert.equal(subtotal.failureLine, 3);
+  assert.deepEqual(subtotal.changedLines, [3]);
+  const tax = failures.find((item) => item.name === "tax");
+  assert.equal(tax.verdict, "also-on-base");
+  assert.equal(tax.fileChange, "modified");
+  assert.deepEqual(tax.changedLines, []);
 });
 
 test("never attributes a linked workspace failure to the baseline", (t) => {

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import { baseline, withCheckout } from "./git.js";
+import { baselineInfo, testChanges, withCheckout } from "./git.js";
 import { reproduce, run } from "./run.js";
 
 const key = (test) => JSON.stringify([test.file, test.name]);
@@ -84,6 +84,26 @@ function checkBaseline(test) {
   }
 }
 
+function annotateChanges(report) {
+  let changes;
+  try {
+    changes = testChanges(report.base, report.failures);
+  } catch (error) {
+    // Git metadata is optional. The comparison still uses the original file and test name.
+    report.changeWarning = "Test file changes unavailable: " + error.message;
+    return;
+  }
+  for (const test of report.failures) {
+    const change = changes.get(test.file);
+    if (!change) continue;
+    test.fileChange = change.status;
+    test.previousFile = change.previousFile;
+    test.changedLines = [test.line, test.failureLine].filter((line) =>
+      change.changedLines.some(([start, end]) => line >= start && line <= end),
+    );
+  }
+}
+
 export async function analyze(command, options, tmp, log) {
   const started = performance.now();
   const cwd = process.cwd();
@@ -136,7 +156,11 @@ export async function analyze(command, options, tmp, log) {
     }
     if (!pending.length) return report;
 
-    report.base = baseline(options.base);
+    const base = baselineInfo(options.base);
+    report.base = base.sha;
+    report.baseRef = base.ref;
+    report.baseMode = options.base ? "exact" : "merge-base";
+    annotateChanges(report);
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
       pending = pending.filter((test) => {

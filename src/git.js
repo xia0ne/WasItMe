@@ -4,7 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 import { dirname, join, relative } from "node:path";
 
 function git(...args) {
-  return execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+  return execFileSync("git", args, {
+    encoding: "utf8",
+    stdio: "pipe",
+    maxBuffer: 16 * 1024 * 1024,
+  }).replace(/\n$/, "");
 }
 
 function resolve(ref) {
@@ -15,18 +19,93 @@ function resolve(ref) {
   }
 }
 
-export function baseline(ref) {
+export function baselineInfo(ref) {
   if (ref) {
     const sha = resolve(ref);
     if (!sha)
       throw new Error("Cannot resolve --base " + ref + ". Fetch it or specify a local commit.");
-    return sha;
+    return { sha, ref };
   }
   for (const name of ["origin/HEAD", "origin/main", "main", "origin/master", "master"]) {
     const tip = resolve(name);
-    if (tip) return git("merge-base", "HEAD", tip);
+    if (tip) return { sha: git("merge-base", "HEAD", tip), ref: name };
   }
   throw new Error("No default Git baseline found. Provide --base <ref>.");
+}
+
+function diff(...args) {
+  return git(
+    "--no-optional-locks",
+    "--literal-pathspecs",
+    "diff",
+    "--no-relative",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--find-renames",
+    ...args,
+  );
+}
+
+function changedLines(sha, paths) {
+  const patch = diff("--unified=0", "--inter-hunk-context=0", sha, "--", ...paths);
+  const lines = [];
+  for (const match of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(match[1]);
+    const count = Number(match[2] ?? 1);
+    if (count) lines.push([start, start + count - 1]);
+  }
+  return lines;
+}
+
+export function testChanges(sha, failures) {
+  const root = realpathSync(git("rev-parse", "--show-toplevel"));
+  const files = new Set();
+  for (const { file } of failures) {
+    const path = relative(root, file);
+    if (path !== ".." && !path.startsWith("../")) files.add(file);
+  }
+  const changes = new Map();
+  if (!files.size) return changes;
+
+  // Pathspecs would hide rename sources. Ask for names only, then diff the selected files.
+  const names = diff("--name-status", "-z", sha, "--").split("\0");
+  const local = (path) => relative(process.cwd(), join(root, path));
+  for (let i = 0; names[i]; ) {
+    const status = names[i++][0];
+    const previousFile = status === "R" ? local(names[i++]) : undefined;
+    const file = local(names[i++]);
+    if (!files.delete(file)) continue;
+    // An index deletion may leave an untracked replacement at the same path.
+    if (status === "D") continue;
+    if (previousFile) {
+      changes.set(file, {
+        status: "renamed",
+        previousFile,
+        changedLines: changedLines(sha, [previousFile, file]),
+      });
+    } else {
+      changes.set(file, {
+        status: status === "A" ? "added" : "modified",
+        changedLines: changedLines(sha, [file]),
+      });
+    }
+  }
+
+  // Untracked files never appear in git diff, even though Vitest can collect them.
+  if (!files.size) return changes;
+  const other = git("--literal-pathspecs", "ls-files", "--others", "-z", "--", ...files);
+  const untracked = new Set(other.split("\0"));
+  for (const file of files) {
+    if (untracked.has(file)) {
+      const text = readFileSync(file, "utf8");
+      const count = text ? text.replace(/\n$/, "").split("\n").length : 0;
+      changes.set(file, { status: "added", changedLines: count ? [[1, count]] : [] });
+    } else {
+      changes.set(file, { status: "unchanged", changedLines: [] });
+    }
+  }
+  return changes;
 }
 
 const manifests = [
