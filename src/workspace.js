@@ -13,7 +13,20 @@ function pnpmPatterns(text) {
   if (inline) {
     if (!/^\[.*\]$/.test(inline)) throw new Error("Unsupported pnpm workspace packages list.");
     const list = inline.slice(1, -1).trim();
-    if (list) values.push(...list.split(","));
+    // A quoted path may itself contain commas, e.g. '{apps,packages}/*'.
+    let quote;
+    let start = 0;
+    for (let i = 0; i < list.length; i++) {
+      const char = list[i];
+      if (char === quote) quote = undefined;
+      else if (!quote && (char === "'" || char === '"')) quote = char;
+      else if (!quote && char === ",") {
+        values.push(list.slice(start, i));
+        start = i + 1;
+      }
+    }
+    if (quote) throw new Error("Unclosed quote in pnpm workspace packages list.");
+    if (start < list.length) values.push(list.slice(start));
   } else {
     for (const line of lines.slice(index + 1)) {
       if (/^\s*(?:#|$)/.test(line)) continue;
@@ -26,8 +39,25 @@ function pnpmPatterns(text) {
   return values.map((value) => value.trim().replace(/^(['"])(.*)\1$/, "$2"));
 }
 
-function pathspec(pattern) {
+function expand(pattern) {
   if (typeof pattern !== "string") throw new Error("Expected a workspace directory pattern.");
+  let paths = [""];
+  for (const part of pattern.split(/(\{[^{}]*\})/)) {
+    if (!part.includes("{") && !part.includes("}")) {
+      paths = paths.map((path) => path + part);
+      continue;
+    }
+    const choices = part.slice(1, -1).split(",");
+    if (!/^\{[^{}]+\}$/.test(part) || choices.length < 2 || choices.includes("") ||
+        paths.length * choices.length > 256) {
+      throw new Error("Unsupported workspace directory pattern: " + pattern);
+    }
+    paths = paths.flatMap((path) => choices.map((choice) => path + choice));
+  }
+  return paths;
+}
+
+function pathspec(pattern) {
   const exclude = pattern.startsWith("!");
   const dir = pattern.replace(/^!/, "").replace(/^\.\//, "").replace(/\/+$/, "");
   if (!dir || dir.startsWith("/") || dir.split("/").includes("..") || /[{}'"\\]/.test(dir)) {
@@ -47,7 +77,8 @@ export function workspaces(root) {
   if (!Array.isArray(patterns)) throw new Error("Expected a workspace array in package.json.");
   const members = [];
   if (!patterns.length) return members;
-  if (patterns.every((value) => typeof value === "string" && value.startsWith("!"))) {
+  patterns = patterns.flatMap(expand);
+  if (patterns.every((value) => value.startsWith("!"))) {
     throw new Error("Workspace list needs an inclusion pattern.");
   }
   // Use the same Git glob engine for tracked and new packages, on both revisions.

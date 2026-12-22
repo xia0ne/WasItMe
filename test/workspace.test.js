@@ -8,6 +8,7 @@ import { cli } from "../scripts/fixture.js";
 import { workspaceFixture } from "../scripts/workspace-fixture.js";
 import { withCheckout } from "../src/git.js";
 import { render } from "../src/report.js";
+import { workspaces } from "../src/workspace.js";
 
 function run(cwd, ...args) {
   const result = spawnSync(process.execPath, [cli, "--json", "--quiet", "--base=HEAD", ...args], {
@@ -59,7 +60,7 @@ test("--workspace selects a scoped package and keeps reports relative to the cal
 test("workspace paths select the right source for new regression tests and Git metadata", (t) => {
   const repo = workspaceFixture("pnpm", "vitest", true);
   t.after(repo.cleanup);
-  repo.write("pnpm-workspace.yaml", "packages: ['packages/*', '!packages/excluded']\n");
+  repo.write("pnpm-workspace.yaml", "packages: ['{packages,apps}/*', '!packages/{excluded,legacy}']\n");
   repo.git("add", "pnpm-workspace.yaml");
   repo.git("commit", "--no-gpg-sign", "-qm", "Inline package list");
   mkdirSync(join(repo.cwd, "packages/excluded"));
@@ -76,6 +77,33 @@ test("workspace paths select the right source for new regression tests and Git m
   assert.equal(report.verification[0].verdict, "verified-fix");
   assert.equal(report.verification[0].fileChange, "added");
   assert.deepEqual(report.verification[0].changedLines, [3]);
+});
+
+test("npm brace patterns include sibling packages with dependencies installed at an intermediate level", (t) => {
+  const repo = workspaceFixture("npm");
+  t.after(repo.cleanup);
+  repo.write("package.json", JSON.stringify({ workspaces: ["packages/*", "libs/{one,two}/*"] }));
+  mkdirSync(join(repo.cwd, "libs/one/utils"), { recursive: true });
+  repo.write("libs/one/utils/package.json", JSON.stringify({ name: "utils" }));
+  repo.write("libs/one/utils/index.js", "module.exports = require('factor');");
+  mkdirSync(join(repo.cwd, "libs/one/node_modules"));
+  repo.write("libs/one/node_modules/factor.js", "module.exports = 4;");
+  symlinkSync("../libs/one/utils", join(repo.cwd, "node_modules/utils"));
+  repo.write("packages/core/index.js", "exports.total = price => price * require('utils');");
+  repo.git("add", "package.json", "libs", "packages/core/index.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Consume a nested sibling");
+  repo.write("packages/core/index.js", "exports.total = price => price + require('utils');");
+  const report = run(repo.web);
+  assert.equal(report.failures[0]?.verdict, "branch-only", JSON.stringify(report));
+});
+
+test("brace expansion validates each alternative and bounds the product", (t) => {
+  const repo = workspaceFixture("npm");
+  t.after(repo.cleanup);
+  for (const pattern of ["{packages,../other}/*", "packages/{core,}", "{a,b}/".repeat(9)]) {
+    repo.write("package.json", JSON.stringify({ workspaces: [pattern] }));
+    assert.throws(() => workspaces(repo.cwd), /workspace directory pattern/);
+  }
 });
 
 test("ambiguous, excluded, missing or repeated workspace selectors never launch the runner", (t) => {

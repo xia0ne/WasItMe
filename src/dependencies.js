@@ -125,11 +125,14 @@ export function dependencies(root, checkout, cwd, createCache) {
     throw new Error("Workspace membership differs on the baseline.");
   }
   const members = packages && new Set(packages.map((pkg) => join(root, pkg.path)));
-  const dirs = new Set(members);
-  for (let dir = cwd; ; dir = dirname(dir)) {
-    dirs.add(dir);
-    if (dir === root) break;
-    if (dir === dirname(dir)) throw new Error("Working directory outside the Git root.");
+  const dirs = new Set();
+  // Each imported package resolves dependencies through its own ancestor chain.
+  for (const start of [cwd, ...(members ?? [])]) {
+    for (let dir = start; !dirs.has(dir); dir = dirname(dir)) {
+      dirs.add(dir);
+      if (dir === root) break;
+      if (dir === dirname(dir)) throw new Error("Working directory outside the Git root.");
+    }
   }
   for (const dir of dirs) {
     const destination = join(checkout, relative(root, dir));
