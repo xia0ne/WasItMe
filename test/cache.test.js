@@ -103,3 +103,29 @@ test("--cache reports reuse across CLI processes and still validates sibling man
   assert.equal(mismatch.exitCode, 2);
   assert.match(mismatch.problems[0], /differs on the baseline/);
 });
+
+test("cache status and clear target only the current repository and leave active comparisons alone", async (t) => {
+  const { repo, temp, check } = setup(t, "npm");
+  const other = workspaceFixture("npm");
+  t.after(other.cleanup);
+  function cache(command, cwd = repo.web) {
+    const result = spawnSync(process.execPath, [cli, "cache", command], {
+      env: { ...process.env, TMPDIR: temp }, cwd, encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  }
+  assert.match(cache("status"), /No saved/);
+  await check("saved", () => {});
+  assert.match(cache("status"), /1 file · 4 bytes/);
+  assert.match(cache("clear", other.cwd), /No saved/);
+  await check("busy", (dir, stats) => {
+    assert.equal(stats.reusedFiles, 1);
+    assert.match(cache("clear"), /No saved/);
+    assert.equal(readFileSync(join(dir, "node_modules/unchanged"), "utf8"), "same");
+  });
+  assert.match(cache("clear"), /Cleared/);
+  assert.match(cache("clear"), /No saved/);
+  assert.match(cache("status"), /No saved/);
+  assert.equal(readFileSync("node_modules/unchanged", "utf8"), "same");
+});

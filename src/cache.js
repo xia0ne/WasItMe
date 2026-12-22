@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync,
   rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -9,16 +9,58 @@ function key(path) {
   return createHash("sha256").update(path).digest("hex");
 }
 
-// Claim a complete entry by rename. Concurrent runs get separate trees and the
-// first one to publish wins. No cache directory is shared with a running test.
-export function openCache(parent, root, checkout, sha) {
+function cacheSlot(parent, root, create) {
   const dir = join(parent, "wasitme-v1-" + process.getuid());
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const stat = lstatSync(dir);
+  if (create) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return;
   if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) {
     throw new Error("Expected a private WasItMe cache directory: " + dir);
   }
-  const slot = join(dir, key(root));
+  return join(dir, key(root));
+}
+
+export function manageCache(parent, root, command) {
+  if (!root) throw new Error("Cache commands require a Git working tree.");
+  const slot = cacheSlot(parent, root, false);
+  const empty = "No saved workspace cache for this repository.";
+  if (!slot || !lstatSync(slot, { throwIfNoEntry: false })?.isDirectory()) return empty;
+  try {
+    if (command === "clear") {
+      // Detach just this entry before deleting so a concurrent run cannot claim part of it.
+      const temp = mkdtempSync(join(dirname(slot), "clear-"));
+      try {
+        renameSync(slot, join(temp, "saved"));
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+      return "Cleared workspace cache for this repository.";
+    }
+    let bytes = 0;
+    let files = 0;
+    function count(dir) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) count(path);
+        else if (dir !== slot && entry.isFile()) {
+          bytes += lstatSync(path).size;
+          files++;
+        }
+      }
+    }
+    count(slot);
+    return "Workspace cache  " + files + (files === 1 ? " file" : " files") + " · " + bytes + " bytes";
+  } catch (error) {
+    // Another comparison may have moved the entry into its private checkout.
+    if (error.code === "ENOENT" && !existsSync(slot)) return empty;
+    throw error;
+  }
+}
+
+// Claim a complete entry by rename. Concurrent runs get separate trees and the
+// first one to publish wins. No cache directory is shared with a running test.
+export function openCache(parent, root, checkout, sha) {
+  const slot = cacheSlot(parent, root, true);
   const temp = mkdtempSync(join(dirname(checkout), "cache-"));
   const previous = join(temp, "previous");
   const next = join(temp, "next");

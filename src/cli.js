@@ -3,13 +3,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
+import { manageCache } from "./cache.js";
+import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
 import { githubReport } from "./github.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
   "WasItMe · Check Vitest or Jest failures against Git\n\n" +
-  "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n\n" +
+  "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n" +
+  "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n\n" +
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
@@ -139,6 +142,10 @@ export function actionInputError(error) {
 }
 
 export async function main(argv) {
+  if (argv[0] === "cache" && argv.length === 2 && ["status", "clear"].includes(argv[1])) {
+    console.log(manageCache(tmpdir(), findGitRoot(), argv[1]));
+    return;
+  }
   const split = argv.indexOf("--");
   const args = split < 0 ? argv : argv.slice(0, split);
   const command = split < 0 ? [] : argv.slice(split + 1);
