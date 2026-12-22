@@ -1,13 +1,17 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文</p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.1.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
+
+**WasItMe** 是一款适用于 Vitest 和 Jest 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。
+
+[快速开始](#快速开始) · [安装私有版本](#安装私有版本) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
 
 <p align="center">
   <img src="docs/hero.svg" width="1000" alt="侦探猫查看四个失败的测试，只有购物车总价在基线上通过、在当前分支失败。" />
@@ -17,15 +21,17 @@
 
 ## 功能
 
-- **对照 Git 基线**：先在当前目录运行 Vitest 或 Jest，连同未提交的改动一起测试。对持续失败的用例，再到临时 Git 工作树里验证。无需暂存改动或切换分支。
-- **重跑失败文件**：只重跑包含失败用例的文件，找出重试后能通过的测试。默认模式下首次运行全部通过时，直接结束。
-- **找出首次失败的提交**。用 `--bisect` 分别定位每个回归，查看最后通过和首次失败的提交，以及提交标题与作者。
-- **验证修复**：用新增或修改过的测试，检查断言能否在旧代码上失败、在当前工作区稳定通过。
-- **定位并复现失败**：查看测试位置、相对基线的改动和单条复现命令，也可以生成适合贴进 PR 的 Markdown 摘要，或导出带执行记录和报错的 JSON。
+| 想排查什么 | 在目标项目里运行 | 重点看什么 |
+| --- | --- | --- |
+| 未提交的改动让哪些测试失败了？ | `wasitme --base HEAD` | [本地失败、在 `HEAD` 通过的用例](#怎么看结果) |
+| 当前分支新增了哪些失败？ | `wasitme --only branch-only` | 默认对照分叉点，只显示基线上通过的失败用例 |
+| 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
+| 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
+| PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
 
 ## 快速开始
 
-需要 macOS 或 Linux、Node.js 22.12+ 和 Git。私有版支持从源码运行或从本地安装包安装。[版本记录](CHANGELOG.md)
+需要 macOS 或 Linux、Node.js 22.12+ 和 Git。私有版支持直接运行源码或安装本地压缩包。
 
 **先试试演示**
 
@@ -36,7 +42,7 @@ npm ci
 npm run demo
 ```
 
-演示会创建一个临时 Git 仓库，故意改错购物车的计算公式，运行 Vitest 后自动清理。执行 `npm run demo -- --runner jest` 可用 Jest 跑相同的用例。追加 `--verify-fix` 可体验修复验证。
+每次演示都会创建一个临时 Git 仓库，运行结束后自动清理。执行 `npm run demo -- --runner jest` 可用 Jest 跑相同的用例。
 
 运行 `npm run demo -- --only branch-only`，可以集中查看仅在当前分支失败的用例。终端会显示定义行和复现命令。
 
@@ -49,19 +55,37 @@ Branch only  1
     Rerun  npx --no-install vitest run ./math.test.js:5 -t '^cart total$'
 ```
 
-运行 `npm run --silent demo -- --base-retries 2 --json`，可以查看三轮基线测试的结果和耗时。
+还可以追查哪次提交改错了公式、验证修复，或查看每轮测试的 JSON 记录。
+
+```bash
+npm run demo -- --bisect --quiet  # 找出改错公式的提交
+npm run demo -- --verify-fix      # 用旧代码验证回归测试
+npm run --silent demo -- --base-retries 2 --json  # 查看三轮基线测试的结果
+```
 
 **用在自己的项目里**
 
-在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 或 Jest 的 Git 项目，按需选择一条命令：
+在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest 或 Jest 的 Git 项目。第一次试用时，按项目使用的测试框架选择下面一组命令，对照最近一次提交检查本地改动。
 
 ```bash
-wasitme                                  # 与当前分支的分叉点对比
-wasitme --base HEAD                      # 只看未提交的改动
+# Vitest
+wasitme doctor --base HEAD
+wasitme --base HEAD
+
+# Jest
+wasitme doctor --base HEAD --runner jest
+wasitme --base HEAD --runner jest
+```
+
+`doctor` 检查环境，第二条命令运行测试。首次运行全部通过时，工具会跳过基线对照。按默认策略，首次运行有失败时返回 `1`，即使重试后通过也一样。遇到无法判断的用例或运行异常时，优先返回 `2`。[退出码与 CI 策略](#报告与-ci)
+
+<details>
+<summary><strong>筛选用例、调整重试次数或使用项目测试脚本</strong></summary>
+
+```bash
 wasitme --base-retries 2 --timeout 60    # 基线最多跑三轮，每轮限时 60 秒
 wasitme --base origin/main -- pnpm test  # 与本地 origin/main 指向的提交对比
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
-wasitme --runner jest                    # 运行项目已安装的 Jest
 wasitme --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
@@ -71,16 +95,13 @@ wasitme --help
 
 WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 `--onlyChanged` 等按变更筛选的选项会与对照流程冲突。
 
-<details>
-<summary><strong>不做全局链接，或使用项目里的测试脚本</strong></summary>
-
-也可以进入要检查的项目，直接运行 `node /path/to/WasItMe/bin/wasitme.js`。WasItMe 尚未发布到 npm。
-
 如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
 
 ### 安装私有版本
+
+WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里直接运行 `node /path/to/WasItMe/bin/wasitme.js`。
 
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
@@ -156,7 +177,19 @@ WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色
 
 ## 找出首次失败的提交
 
-在本仓库运行 `npm run demo -- --bisect`。演示里有 8 个提交，第 5 个把乘法改成了加法，WasItMe 检查其中 4 个就能定位这次改动。在自己的项目里，从 `HEAD` 的第一父链上选一个已知通过的提交作为基线。
+在本仓库运行 `npm run demo -- --bisect --quiet`。演示里有 8 个提交，第 5 个把乘法改成了加法，WasItMe 检查其中 4 个就能定位这次改动。临时仓库每次生成的提交 ID 都会变化。
+
+```text
+Bisect  4 of 8 first-parent commits checked
+Branch only  1
+  cart total  ·  math.test.js:5
+    Last good  3943b745
+    First bad  db39e2a3
+    Commit  Add price and quantity in the cart total
+    Author  WasItMe Fixture
+```
+
+在自己的项目里，沿 `HEAD` 的第一父链选一个已知通过的提交作为基线。下面假设 `HEAD~8` 通过。定位后，把报告里两次提交的 ID 依次代入 `git diff <last-good> <first-bad>`，就能查看引入失败的改动。
 
 ```bash
 wasitme --bisect --base HEAD~8 -- vitest run src/cart.test.ts -t subtotal
@@ -174,6 +207,8 @@ wasitme --bisect --base HEAD~8 --apply-tests-to-base --json -- jest src/cart.tes
 | `inconclusive` | 结果矛盾或无法确定分界。查看 `reason`、`lastGood` 和可用的 `knownBad`。 |
 
 遇到测试缺失、报错不同或依赖配置不兼容时，工具会尝试检查相邻提交。单个用例跳过 8 个提交后停止查找。定位结果为 `inconclusive` 时会记录诊断并以退出码 2 结束。成功定位后按 `--fail-on` 决定退出码。
+
+如果提示基线不在第一父链上，运行 `git log --first-parent --oneline`，从列表中选一个测试通过的提交。浅克隆需要先补齐历史。使用 `--base HEAD` 时，搜索区间里没有更早的提交，只能检查本地改动。
 
 ## 验证修复
 
@@ -268,6 +303,8 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 ```
 
 单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。设置 `bisect: 'true'` 可在标注和步骤摘要中查看首次失败的提交。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。[完整输入参数](action.yml) · [仓库 CI 实例](.github/workflows/test.yml)
+
+如果 GitHub 检出的是 PR 的合并提交，它的第一父提交就是 PR 基线。此时搜索范围里只有合并提交本身。要定位 PR 内部的具体提交，请检出 `github.event.pull_request.head.sha`，再把 `base` 设为该分支第一父链上已知通过的提交。
 
 Action 会生成 Markdown 步骤摘要，并标注测试断言或定义所在行。命中失败策略的用例标为错误，其余归因失败标为警告。可以读取 `steps.regression.outputs.exit-code`，结合 `failed`、`total`、`branch-only`、`also-on-base`、`retry-passed`、`inconclusive`、`verified-fixes` 和 `base-sha` 判断结果。退出码 1 或 2 会使步骤失败。需要在失败后读取输出时，给后续步骤加上 `if: always()`。
 

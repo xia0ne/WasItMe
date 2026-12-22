@@ -1,13 +1,17 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.1.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
+
+**WasItMe** is a CLI for Vitest and Jest. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
+
+[Quick start](#quick-start) · [Private install](#install-a-private-build) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
 
 <p align="center">
   <img src="docs/hero.svg" width="1000" alt="A detective cat inspects four failures. Only cart total passes on the base and fails here." />
@@ -17,15 +21,17 @@
 
 ## Features
 
-- **Compare with Git**: WasItMe runs Vitest or Jest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
-- **Retry failing files**: Give a failing test another chance before comparing it with the base. By default, a clean run skips the comparison.
-- **Find the first failing commit** for each regression with `--bisect`. See the last pass, first failure, commit subject and author.
-- **Verify a fix** with a new or edited test. Check that the assertion fails on the old code and passes consistently in your working tree.
-- **Locate and rerun a failure**: See the test location, changes since the base and a command to rerun the case. Export a Markdown summary for a PR or JSON with the full run history.
+| Question | Run in your project | What to look for |
+| --- | --- | --- |
+| Did my uncommitted edits break a test? | `wasitme --base HEAD` | [Failures that pass on committed `HEAD`](#reading-the-results) |
+| Which failures are new on this branch? | `wasitme --only branch-only` | Persistent failures that pass on the base (the branch point by default) |
+| Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
+| Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
+| What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
 
 ## Quick Start
 
-Requires Node.js 22.12+ and Git on macOS or Linux. Use the private CLI from a checkout or a local tarball. [Release notes](CHANGELOG.md)
+Requires Node.js 22.12+ and Git on macOS or Linux. Use the private CLI from a checkout or a local tarball.
 
 **Try the demo**
 
@@ -36,7 +42,7 @@ npm ci
 npm run demo
 ```
 
-The demo creates a temporary Git repository, breaks a shopping cart calculation, runs Vitest and cleans up afterward. Run `npm run demo -- --runner jest` for the same cases in Jest. Add `--verify-fix` to try the repaired cart.
+Each demo creates a temporary Git repository and cleans up afterward. Run `npm run demo -- --runner jest` for the same cases in Jest.
 
 Try `npm run demo -- --only branch-only` to focus on the regression. The terminal shows the definition line and a command you can copy in the project under test.
 
@@ -49,19 +55,37 @@ Branch only  1
     Rerun  npx --no-install vitest run ./math.test.js:5 -t '^cart total$'
 ```
 
-To inspect three baseline runs and their timings, try `npm run --silent demo -- --base-retries 2 --json`.
+Trace the cart bug, verify the repair or inspect the results as JSON.
+
+```bash
+npm run demo -- --bisect --quiet  # Find the commit that changed the formula
+npm run demo -- --verify-fix      # Check the repaired cart against the old code
+npm run --silent demo -- --base-retries 2 --json  # Inspect three baseline runs
+```
 
 **Use it in your project**
 
-Run `npm link` in the WasItMe checkout. Then, in a Git project with Vitest or Jest installed, pick a command:
+Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest or Jest installed. For a first comparison against committed `HEAD`, run the pair for your test runner.
 
 ```bash
-wasitme                                  # Compare with the branch point
-wasitme --base HEAD                      # Check uncommitted changes
+# Vitest
+wasitme doctor --base HEAD
+wasitme --base HEAD
+
+# Jest
+wasitme doctor --base HEAD --runner jest
+wasitme --base HEAD --runner jest
+```
+
+`doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
+
+<details>
+<summary><strong>Filter tests, adjust retries or use a package script</strong></summary>
+
+```bash
 wasitme --base-retries 2 --timeout 60    # Up to 3 baseline runs, 60 seconds per run
 wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
-wasitme --runner jest                    # Run the project's Jest installation
 wasitme --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
@@ -71,16 +95,13 @@ WasItMe defaults to Vitest. A direct `-- jest` or `-- vitest run` selects that r
 
 Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and change-based selection such as `--onlyChanged` conflict with the comparison.
 
-<details>
-<summary><strong>Run without npm link or use a package script</strong></summary>
-
-From the project you want to check, run `node /path/to/WasItMe/bin/wasitme.js`. WasItMe isn't published on npm.
-
 Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
 
 ### Install a private build
+
+WasItMe is distributed privately. To run directly from source, use `node /path/to/WasItMe/bin/wasitme.js` in the project you want to check.
 
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
@@ -156,7 +177,19 @@ WasItMe matches tests by relative path and full test name, then compares the fir
 
 ## Find the first failing commit
 
-Run `npm run demo -- --bisect` here. The fifth of eight commits changes multiplication to addition. WasItMe checks four commits to locate the change. In your project, choose a known passing revision on the first-parent history of `HEAD`.
+Run `npm run demo -- --bisect --quiet` here. The fifth of eight commits changes multiplication to addition. WasItMe checks four commits to locate the change. The temporary repository gets new commit IDs on each run.
+
+```text
+Bisect  4 of 8 first-parent commits checked
+Branch only  1
+  cart total  ·  math.test.js:5
+    Last good  3943b745
+    First bad  db39e2a3
+    Commit  Add price and quantity in the cart total
+    Author  WasItMe Fixture
+```
+
+In your project, choose a passing revision on the first-parent history of `HEAD`. The examples assume `HEAD~8` passed. Inspect the change with `git diff <last-good> <first-bad>` using the two IDs from your report.
 
 ```bash
 wasitme --bisect --base HEAD~8 -- vitest run src/cart.test.ts -t subtotal
@@ -174,6 +207,8 @@ The search assumes one transition from passing to failing with the same normaliz
 | `inconclusive` | Check `reason`, `lastGood` and any `knownBad`. The search observed conflicting results or could not establish the boundary. |
 
 Missing tests, different failures and incompatible dependency inputs can leave gaps. The search tries nearby commits and stops after eight skipped revisions per test. An inconclusive search adds a diagnostic and exits 2. Completed searches follow `--fail-on`.
+
+If `--bisect` reports a first-parent error, run `git log --first-parent --oneline` and choose a passing commit from that list. Fetch more history if the checkout is shallow. Using `--base HEAD` only checks local edits because the range contains no earlier commits.
 
 ## Verify a fix
 
@@ -268,6 +303,8 @@ For a pull request, check out the project into `app` with `fetch-depth: 0` and i
 ```
 
 Omit `workspace` for a single package. `command` is a JSON argument array. Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the [working CI example](.github/workflows/test.yml).
+
+When GitHub checks out the PR merge commit, its first parent is the PR base. Bisection over that range has just one candidate, the merge itself. To search individual PR commits, check out `github.event.pull_request.head.sha` and set `base` to a passing commit on its first-parent history.
 
 The Action writes a Markdown step summary and annotates the assertion or test definition. Failures selected by policy are errors and other attributed failures are warnings. Read `steps.regression.outputs.exit-code` alongside `failed`, `total`, `branch-only`, `also-on-base`, `retry-passed`, `inconclusive`, `verified-fixes` and `base-sha`. The step fails on exit 1 or 2. Use `if: always()` on a follow-up step to inspect outputs after failure.
 
