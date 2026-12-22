@@ -101,7 +101,7 @@ Run `wasitme --workspace @shop/web --base HEAD --timings --cache` twice while in
 
 `--cache` opts into reusing workspace dependencies for the same baseline commit. Each comparison starts with a fresh Git checkout. WasItMe checks the manifests and lockfiles, compares file bytes and permissions, removes stale entries and rebuilds links. Files larger than 2 MiB are copied again to bound memory use. JSON reports `cache.reusedFiles` and `cache.copiedFiles` when the workspace cache runs.
 
-One dependency tree per repository stays under `wasitme-v1-<uid>` in the system temporary directory. This trades disk space between runs for fewer writes. Concurrent runs use separate trees. To clear the cache for all repositories, remove that directory while WasItMe is idle.
+One dependency tree per repository stays under `wasitme-v1-<uid>` in the system temporary directory. Run `wasitme cache status` to see the saved file count and logical bytes, or `wasitme cache clear` to remove this repository's saved entry. An active comparison owns a separate directory and can save a fresh entry on completion.
 
 Run `npm run bench` in this repository to measure default and warm-cache checkout preparation, cleanup and checkout disk usage. It uses npm and pnpm layouts with 32 packages and 4,096 generated dependency files, reports medians of five runs and excludes test runner time.
 
@@ -157,6 +157,23 @@ Verification exits **0** when at least one fix is verified and all other execute
 
 JSON lists copied paths in `appliedTests`. For verification, read `verification` and `exitCode`. Each entry includes `runs.current`, `runs.base` and `reproduce`. The v1 `summary` and `failures` still describe initial failures. `--only` and `--fail-on` are available only for attribution.
 
+## Project defaults
+
+Create `wasitme.config.json` at the Git root. All six fields are optional and apply to subpackages too.
+
+```json
+{
+  "runner": "vitest",
+  "base": "origin/main",
+  "retries": 2,
+  "baseRetries": 1,
+  "timeout": 60,
+  "failOn": "branch-only,unknown"
+}
+```
+
+CLI flags and Action inputs override these defaults. A direct `jest` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
+
 ## Reports and CI
 
 ```bash
@@ -170,7 +187,7 @@ wasitme --report findings.md -- npm test  # Also save Markdown to a new file
 wasitme --json > results.json             # Capture the base SHA, retries and errors
 ```
 
-Progress goes to stderr. WasItMe never posts to GitHub.
+Progress goes to stderr. Use `--github` inside an Actions step for the summary, annotations and output files described below.
 
 - `--only` accepts `branch-only`, `also-on-base`, `retry-passed` and `unknown`. It filters terminal, Markdown and JSON output. Exit codes use the complete analysis. Filtered JSON includes `totalFailures` and `only`.
 - `--quiet` suppresses progress and shortens the terminal report. `--verbose` expands it with attempt timings and distinct errors. Choose one. `--no-color` disables terminal colors. Redirected reports are plain text.
@@ -186,6 +203,27 @@ Failure attribution defaults to `--fail-on any`. To gate on specific verdicts, u
 | `0` | No selected failures and no operational errors. |
 | `1` | A selected failure occurred. The default includes retry passes. |
 | `2` | A selected `unknown` or any operational error, including invalid arguments, suite errors or failed report writes. Takes precedence over 1. |
+
+### Local GitHub Action
+
+For a pull request, check out the project into `app` with `fetch-depth: 0` and install its test dependencies. Check out WasItMe into `wasitme` alongside it. Add this step to an Ubuntu or macOS job. The local Action runs on Node 24 and needs only the checked-out files.
+
+```yaml
+- name: Compare cart tests
+  id: regression
+  uses: ./wasitme
+  with:
+    working-directory: app
+    workspace: '@shop/web'
+    base: ${{ github.event.pull_request.base.sha }}
+    command: '["vitest", "run", "cart.test.js"]'
+    fail-on: branch-only,unknown
+    timings: 'true'
+```
+
+Omit `workspace` for a single package. `command` is a JSON argument array. Use `verify-fix: 'true'` with a regression test and omit `fail-on` for verification. See [all inputs](action.yml) and the [working CI example](.github/workflows/test.yml).
+
+The Action writes a Markdown step summary and annotates the assertion or test definition. Failures selected by policy are errors and other attributed failures are warnings. Read `steps.regression.outputs.exit-code` alongside `failed`, `total`, `branch-only`, `also-on-base`, `retry-passed`, `inconclusive`, `verified-fixes` and `base-sha`. The step fails on exit 1 or 2. Use `if: always()` on a follow-up step to inspect outputs after failure.
 
 ## Codex and Claude Code
 

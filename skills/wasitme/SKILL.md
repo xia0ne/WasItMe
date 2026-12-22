@@ -1,6 +1,6 @@
 ---
 name: wasitme
-description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report.
+description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report or GitHub Actions summary.
 ---
 
 # WasItMe
@@ -8,12 +8,14 @@ description: Triage Vitest or Jest failures in a Git project with WasItMe. Use t
 Use a supplied report when it covers the requested revision, runner and test scope. Otherwise run WasItMe in the target project with its installed dependencies. Use the linked CLI or replace `wasitme` with `node /path/to/WasItMe/bin/wasitme.js` from the available checkout.
 
 - For uncommitted changes, run `wasitme --quiet --json --base HEAD`. This includes other edits in the worktree.
-- For the whole branch, omit `--base` to use the default merge base. An explicit ref selects its exact commit.
+- Check `wasitme.config.json` at the Git root for the configured base, runner, retries, timeout and failure policy. Explicit flags override defaults. For a whole branch, omitting `--base` uses the merge base only when no base is configured. An explicit ref selects its exact commit.
 - Check the project test script. Vitest is the default. For Jest, add `--runner jest` before the separator or run `-- jest src/cart.test.js -t subtotal`. Preserve any required wrapper with `--runner jest -- npm test`.
 - Preserve the requested test scope. Put file filters before runner flags, for example `-- vitest run src/cart.test.ts -t subtotal`.
 - In an npm or pnpm workspace, select the package that owns the test, even if the fix is in a different package. Run from that package or use `wasitme --workspace @shop/web --base HEAD --quiet --json`. File filters are relative to the package. Report workspace or dependency mismatches as incomplete comparisons.
 
 Read stdout as JSON even on exit 1 or 2. Check `schemaVersion`, `runner` when present and `diagnostics` first.
+
+For GitHub Actions, check `exit-code` alongside `failed`, `branch-only` and `inconclusive`. A warning may indicate a failure tolerated by policy. In verification mode, inspect the named case in the step summary along with `verified-fixes`. To investigate locally, use the same workspace, command and `base-sha` when available, with `--quiet --json`. Use `--timings` to distinguish slow test runs from dependency preparation.
 
 ## Verify a fix
 

@@ -101,7 +101,7 @@ wasitme --workspace @shop/web --json -- pnpm test
 
 用 `--cache` 显式开启同一基线提交的工作区依赖复用。每次对照都会重新检出源码。WasItMe 检查包清单和锁文件，对比文件内容和权限，删除残留文件并重建链接。为控制内存用量，超过 2 MiB 的文件每次重新复制。启用工作区缓存的报告会在 `cache.reusedFiles` 和 `cache.copiedFiles` 中记录复用和复制的文件数。
 
-系统临时目录下的 `wasitme-v1-<uid>` 会为每个仓库保留一份依赖，消耗额外空间以减少后续写入。并发运行会使用独立的依赖目录。需要清理所有仓库的缓存时，等 WasItMe 退出后删除该目录即可。
+系统临时目录下的 `wasitme-v1-<uid>` 会为每个仓库保留一份依赖。运行 `wasitme cache status` 查看当前仓库已保存的文件数和逻辑字节数，运行 `wasitme cache clear` 清理该仓库的缓存。运行中的比较使用独立目录，结束时可重新写入缓存。
 
 在本仓库运行 `npm run bench` 可测量默认和热缓存两种模式的基线准备耗时、清理耗时和检出目录占用。基准使用 npm 和 pnpm 两种布局、32 个包和 4,096 个生成的依赖文件，统计五轮中位数，耗时仅涵盖基线准备和清理。
 
@@ -157,6 +157,23 @@ Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时
 
 JSON 的 `appliedTests` 列出已复制的路径。验证修复时查看 `verification` 和 `exitCode`，每条记录含 `runs.current`、`runs.base` 和 `reproduce`。v1 的 `summary` 和 `failures` 仍记录首次失败的归因结果。`--only` 和 `--fail-on` 仅用于失败归因。
 
+## 项目默认配置
+
+在 Git 根目录创建 `wasitme.config.json`。以下六个字段均为可选项，进入子包运行时也会生效。
+
+```json
+{
+  "runner": "vitest",
+  "base": "origin/main",
+  "retries": 2,
+  "baseRetries": 1,
+  "timeout": 60,
+  "failOn": "branch-only,unknown"
+}
+```
+
+命令行参数和 Action 输入优先。直接指定 `jest` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
+
 ## 报告与 CI
 
 ```bash
@@ -170,7 +187,7 @@ wasitme --report findings.md -- npm test  # 同时将 Markdown 保存到新文�
 wasitme --json > results.json             # 导出基线提交、重试记录和报错
 ```
 
-运行进度写入标准错误流。WasItMe 不会自动向 GitHub 发送报告。
+运行进度写入标准错误流。在 GitHub Actions 的步骤中使用 `--github` 可生成下文所述的摘要、源码标注和步骤输出。
 
 - `--only` 支持 `branch-only`、`also-on-base`、`retry-passed` 和 `unknown`，作用于终端、Markdown 和 JSON 输出。退出码按完整分析结果计算。筛选后的 JSON 还包含 `totalFailures` 和 `only`。
 - `--quiet` 隐藏进度并精简终端报告，`--verbose` 展开每轮耗时和不同报错，两者互斥。`--no-color` 关闭终端颜色，重定向输出时自动使用纯文本。
@@ -186,6 +203,27 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 | `0` | 没有命中策略的失败，也没有运行异常。 |
 | `1` | 至少一个失败命中策略，默认包括重试后通过的用例。 |
 | `2` | 策略选中的 `unknown` 或任何运行异常，包括参数无效、套件异常和报告写入失败。优先级高于 1。 |
+
+### 本地 GitHub Action
+
+在 PR 工作流中，将目标项目检出到 `app`，设置 `fetch-depth: 0` 并安装测试依赖。把 WasItMe 检出到同级的 `wasitme` 目录，再将以下步骤加入 Ubuntu 或 macOS 任务。这个本地 Action 使用 Node 24，直接运行检出的代码。
+
+```yaml
+- name: Compare cart tests
+  id: regression
+  uses: ./wasitme
+  with:
+    working-directory: app
+    workspace: '@shop/web'
+    base: ${{ github.event.pull_request.base.sha }}
+    command: '["vitest", "run", "cart.test.js"]'
+    fail-on: branch-only,unknown
+    timings: 'true'
+```
+
+单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。[完整输入参数](action.yml) · [仓库 CI 实例](.github/workflows/test.yml)
+
+Action 会生成 Markdown 步骤摘要，并标注测试断言或定义所在行。命中失败策略的用例标为错误，其余归因失败标为警告。可以读取 `steps.regression.outputs.exit-code`，结合 `failed`、`total`、`branch-only`、`also-on-base`、`retry-passed`、`inconclusive`、`verified-fixes` 和 `base-sha` 判断结果。退出码 1 或 2 会使步骤失败。需要在失败后读取输出时，给后续步骤加上 `if: always()`。
 
 ## 接入 Codex 和 Claude Code
 
