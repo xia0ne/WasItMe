@@ -1,6 +1,6 @@
 ---
 name: wasitme
-description: Triage Vitest failures in a Git project with WasItMe. Use when checking whether local or branch changes caused failing tests, separating existing failures from regressions, or interpreting a WasItMe JSON report.
+description: Triage Vitest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report.
 ---
 
 # WasItMe
@@ -11,7 +11,17 @@ Use a supplied report when it covers the requested revision and test scope. Othe
 - For the whole branch, omit `--base` to use the default merge base. An explicit ref selects its exact commit.
 - Preserve the requested test scope. For example, append `-- vitest run src/cart.test.ts -t subtotal` or `-- npm test` for a script that forwards arguments to Vitest.
 
-Read stdout as JSON even on exit 1 or 2. For `schemaVersion: 1`, check `diagnostics` and `summary` first. The summary covers the full run. A filtered report can omit relevant failures from `failures`. Exit 0 means the chosen `failOn` policy passed, so check `summary.failed` before declaring the tests green.
+Read stdout as JSON even on exit 1 or 2. Check `schemaVersion` and `diagnostics` first.
+
+## Verify a fix
+
+Use `wasitme --verify-fix --quiet --json --base HEAD -- vitest run src/cart.test.ts -t subtotal` for an uncommitted fix. For a committed fix, choose a revision with the bug. Scope the command to the regression case. This mode copies the current standalone test files into the temporary base. For ordinary attribution with new failing tests, use `--apply-tests-to-base` instead.
+
+Read `verification` and inspect the assertion in `runs.base`. Report `verified-fix` for a stable pass against a failing baseline assertion, `not-reproduced` for two passes, and `still-failing` or `introduced-failure` for remaining failures. Explain `unknown` using the reason and diagnostics. Exit 0 requires at least one verified fix. Confirm the requested case was verified even if another case satisfied the exit policy.
+
+## Attribute failures
+
+For v1, `summary` covers the full run. A filtered report can omit relevant failures from `failures`. Exit 0 means the chosen `failOn` policy passed, so check `summary.failed` before declaring the tests green.
 
 Count the first entry of `runs.current` as the initial result and the remaining entries as retries. Use `runs.base` for the observed baseline outcomes.
 

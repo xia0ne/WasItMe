@@ -17,7 +17,8 @@
 ## Features
 
 - **Compare with Git**: WasItMe runs Vitest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
-- **Retry failing files**: Give a failing test another chance before comparing it with the base. A clean run skips the comparison entirely.
+- **Retry failing files**: Give a failing test another chance before comparing it with the base. By default, a clean run skips the comparison.
+- **Verify a fix** with a new or edited test. Check that the assertion fails on the old code and passes consistently in your working tree.
 - **Locate and rerun a failure**: See the test location, changes since the base and a command to rerun the case. Export a Markdown summary for a PR or JSON with the full run history.
 
 ## Quick Start
@@ -90,9 +91,34 @@ By default, WasItMe uses the merge base of `HEAD` and the first available ref in
 
 WasItMe retries failing files once by default (`--retries 1` to `5`). The baseline runs once by default. Use `--base-retries 0` to `5` to request additional runs in the same temporary worktree. If a test switches between passing and failing, changes its error, disappears or gets skipped, its verdict is **Inconclusive**.
 
-WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. The baseline runs its own tests.
+WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. By default the baseline runs its own tests.
 
 </details>
+
+## Verify a fix
+
+Run `npm run demo -- --verify-fix` in this checkout. The old cart adds the price and quantity. Two items at $2 cost $4 under either formula. A new test for four items at $3 gets $7 on the base and $12 after the fix.
+
+In your project, select the regression test and the revision that contains the bug.
+
+```bash
+wasitme --verify-fix --base HEAD -- vitest run src/cart.test.ts -t subtotal
+wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart.test.ts
+```
+
+`--verify-fix` retries every initially executed case, including passes, and copies the selected test files into the temporary checkout. `--apply-tests-to-base` alone keeps the usual failure attribution and copies only files with persistent failures. Both options support standalone `*.test.*` and `*.spec.*` files with JS or TS extensions (including JSX, TSX and CJS/ESM variants). Linked paths and other file names produce an `apply-tests` diagnostic. Source, fixtures and test helpers come from the base.
+
+| Base | Current | Verification verdict |
+| --- | --- | --- |
+| Assertion failed | Passed | `verified-fix` |
+| Passed | Passed | `not-reproduced` |
+| Assertion failed | Failed | `still-failing` |
+| Passed | Failed | `introduced-failure` |
+| Incomplete or inconsistent comparison | | `unknown` |
+
+Verification exits **0** when at least one fix is verified and all other executed cases pass on both sides. Exit **1** means no fix was reproduced or a current failure remains. Exit **2** takes precedence for incomplete comparisons and operational errors. A baseline failure requires explicit `AssertionError:` messages. A missing import, runtime exception, skipped retry or inconsistent baseline yields `unknown`. Initially skipped cases include those excluded by `-t` and are outside the comparison. An entirely skipped run exits 2.
+
+JSON lists copied paths in `appliedTests`. For verification, read `verification` and `exitCode`. Each entry includes `runs.current`, `runs.base` and `reproduce`. The v1 `summary` and `failures` still describe initial failures. `--only` and `--fail-on` are available only for attribution.
 
 ## Reports and CI
 
@@ -116,7 +142,7 @@ Progress goes to stderr. WasItMe never posts to GitHub.
 - Suite errors affect the corresponding file. Duplicate names affect only the ambiguous tests. WasItMe continues comparing other failures and exits with code 2. Global errors stop the comparison.
 - `--timeout` limits each runner invocation separately, including retries and baseline checks. Use whole seconds from 1 to 2147483. By default there is no WasItMe time limit. A timeout, SIGINT or SIGTERM during a test run stops the runner process group and triggers worktree cleanup.
 
-`--fail-on any` is the default. To gate on specific verdicts, use a comma-separated list of the same names as `--only`. The policy evaluates all failures, including hidden ones. With `--fail-on branch-only`, an existing failure, retry pass or missing baseline test can coexist with exit 0.
+Failure attribution defaults to `--fail-on any`. To gate on specific verdicts, use a comma-separated list of the same names as `--only`. The policy evaluates all failures, including hidden ones. With `--fail-on branch-only`, an existing failure, retry pass or missing baseline test can coexist with exit 0.
 
 | Exit | Meaning |
 | --- | --- |
