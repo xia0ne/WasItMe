@@ -12,13 +12,13 @@
   <img src="docs/hero.svg" width="1000" alt="A detective cat inspects four failures. Only cart total passes on the base and fails here." />
 </p>
 
-> 💡 Four tests failed. Start with **cart total**. The tax test already failed on the base, the cache test passed on retry, and the discount test is new. [See the full output](docs/demo.svg).
+> 💡 Four tests failed. Start with **cart total**. The tax test already failed on the base, the cache test passed on retry, and the discount test is new. [See the four verdicts](docs/demo.svg).
 
 ## Features
 
 - **Compare with Git**: WasItMe runs Vitest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
 - **Retry failing files**: Give a failing test another chance before comparing it with the base. A clean run skips the comparison entirely.
-- **See the evidence**: Get a verdict for each failure, a Markdown summary for your PR, or JSON with retry history and errors.
+- **Locate and rerun a failure**: See the test location, changes since the base and a command to rerun the case. Export a Markdown summary for a PR or JSON with the full run history.
 
 ## Quick Start
 
@@ -34,6 +34,17 @@ npm run demo
 ```
 
 The demo creates a temporary Git repository, breaks a shopping cart calculation, runs real Vitest tests and cleans up afterward.
+
+Try `npm run demo -- --only branch-only` to focus on the regression. The terminal shows the definition line and a command you can copy in the project under test.
+
+```text
+Branch only  1
+  cart total  ·  math.test.js:5
+    Test file modified
+    Current  failed → failed    Base  passed
+    AssertionError: expected 7 to be 12 // Object.is equality
+    Rerun  npx --no-install vitest run ./math.test.js:5 -t '^cart total$'
+```
 
 To inspect three baseline runs and their timings, try `npm run --silent demo -- --base-retries 2 --json`.
 
@@ -68,6 +79,10 @@ The default command is `vitest run`. You can also pass `-- npm test`, `-- pnpm t
 | **Passed on retry** | `cold cache` passed on the second run. This suggests an intermittent failure. |
 | **Inconclusive** | `new discount` didn't exist on the base. Skipped tests and errors that change between runs can also leave the result inconclusive. |
 
+WasItMe shows the declaration line when Vitest provides it, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. The command targets the full test name and, when available, its declaration line.
+
+When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
+
 <details>
 <summary><strong>How WasItMe selects the base and matches failures</strong></summary>
 
@@ -82,6 +97,9 @@ WasItMe matches tests by relative path and full test name, then compares the fir
 ## Reports and CI
 
 ```bash
+wasitme --only branch-only,unknown        # Focus on failures that need investigation
+wasitme --verbose                         # Show stage timings and full normalized errors
+wasitme --quiet --no-color                # Print a plain summary without progress
 wasitme --markdown                        # Print a PR summary without raw errors
 wasitme --report findings.md -- npm test  # Also save Markdown to a new file
 wasitme --json > results.json             # Capture the base SHA, retries and errors
@@ -89,6 +107,9 @@ wasitme --json > results.json             # Capture the base SHA, retries and er
 
 Progress goes to stderr. WasItMe never posts to GitHub.
 
+- `--only` accepts `branch-only`, `also-on-base`, `retry-passed` and `unknown`. It filters terminal, Markdown and JSON output. Exit codes use the complete analysis. Filtered JSON includes `totalFailures` and `only`.
+- `--quiet` suppresses progress and shortens the terminal report. `--verbose` expands it with attempt timings and distinct errors. Choose one. `--no-color` disables terminal colors. Redirected reports are plain text.
+- JSON records total `durationMs` and, when a comparison runs, `baseRef` and `baseMode`. Each failure includes a `reproduce` argument array. When available, `line`, `column`, `locationKind` and `failureLine` identify source positions. `fileChange` describes the file, `previousFile` records a rename, and `changedLines` lists only the reported positions touched by the diff.
 - JSON includes `stages` with the elapsed time of each runner invocation. Each failure lists its observations in `runs.current` and `runs.base`, including status, normalized error and assertion duration in milliseconds when available. For inconclusive results, check `reasonCode` and `reason`. The top-level `problems` array contains diagnostics.
 - Suite errors affect the corresponding file. Duplicate names affect only the ambiguous tests. WasItMe continues comparing other failures and exits with code 2. Global errors stop the comparison.
 - `--timeout` limits each runner invocation separately, including retries and baseline checks. Use whole seconds from 1 to 2147483. By default there is no WasItMe time limit. A timeout, SIGINT or SIGTERM during a test run stops the runner process group and triggers worktree cleanup.
