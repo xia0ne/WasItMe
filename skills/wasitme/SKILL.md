@@ -1,17 +1,18 @@
 ---
 name: wasitme
-description: Triage Vitest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report.
+description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, verify a bug fix with a regression test against old code, or interpret a WasItMe JSON report.
 ---
 
 # WasItMe
 
-Use a supplied report when it covers the requested revision and test scope. Otherwise run WasItMe in the target Vitest project with its installed dependencies. Use the linked CLI or replace `wasitme` with `node /path/to/WasItMe/bin/wasitme.js` from the available checkout.
+Use a supplied report when it covers the requested revision, runner and test scope. Otherwise run WasItMe in the target project with its installed dependencies. Use the linked CLI or replace `wasitme` with `node /path/to/WasItMe/bin/wasitme.js` from the available checkout.
 
 - For uncommitted changes, run `wasitme --quiet --json --base HEAD`. This includes other edits in the worktree.
 - For the whole branch, omit `--base` to use the default merge base. An explicit ref selects its exact commit.
-- Preserve the requested test scope. For example, append `-- vitest run src/cart.test.ts -t subtotal` or `-- npm test` for a script that forwards arguments to Vitest.
+- Check the project test script. Vitest is the default. For Jest, add `--runner jest` before the separator or run `-- jest src/cart.test.js -t subtotal`. Preserve any required wrapper with `--runner jest -- npm test`.
+- Preserve the requested test scope. Put file filters before runner flags, for example `-- vitest run src/cart.test.ts -t subtotal`.
 
-Read stdout as JSON even on exit 1 or 2. Check `schemaVersion` and `diagnostics` first.
+Read stdout as JSON even on exit 1 or 2. Check `schemaVersion`, `runner` when present and `diagnostics` first.
 
 ## Verify a fix
 

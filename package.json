@@ -1,7 +1,7 @@
 {
   "name": "wasitme",
   "version": "0.5.0",
-  "description": "Reproduce Vitest failures on your branch and its Git baseline before blaming a change.",
+  "description": "Compare Vitest and Jest failures against Git and verify regression fixes.",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

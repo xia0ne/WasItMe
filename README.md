@@ -4,6 +4,7 @@
   <p>English · <a href="README_CN.md">中文</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
+  <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
@@ -16,7 +17,7 @@
 
 ## Features
 
-- **Compare with Git**: WasItMe runs Vitest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
+- **Compare with Git**: WasItMe runs Vitest or Jest against your working tree, including uncommitted edits, then checks persistent failures in a temporary Git worktree. No stashing or branch switching.
 - **Retry failing files**: Give a failing test another chance before comparing it with the base. By default, a clean run skips the comparison.
 - **Verify a fix** with a new or edited test. Check that the assertion fails on the old code and passes consistently in your working tree.
 - **Locate and rerun a failure**: See the test location, changes since the base and a command to rerun the case. Export a Markdown summary for a PR or JSON with the full run history.
@@ -34,7 +35,7 @@ npm ci
 npm run demo
 ```
 
-The demo creates a temporary Git repository, breaks a shopping cart calculation, runs real Vitest tests and cleans up afterward.
+The demo creates a temporary Git repository, breaks a shopping cart calculation, runs Vitest and cleans up afterward. Run `npm run demo -- --runner jest` for the same cases in Jest. Add `--verify-fix` to try the repaired cart.
 
 Try `npm run demo -- --only branch-only` to focus on the regression. The terminal shows the definition line and a command you can copy in the project under test.
 
@@ -51,7 +52,7 @@ To inspect three baseline runs and their timings, try `npm run --silent demo -- 
 
 **Use it in your project**
 
-Run `npm link` in the WasItMe checkout. Then, in a single-package Git project with Vitest installed, pick a command:
+Run `npm link` in the WasItMe checkout. Then, in a single-package Git project with Vitest or Jest installed, pick a command:
 
 ```bash
 wasitme                                  # Compare with the branch point
@@ -59,15 +60,22 @@ wasitme --base HEAD                      # Check uncommitted changes
 wasitme --base-retries 2 --timeout 60    # Up to 3 baseline runs, 60 seconds per run
 wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
+wasitme --runner jest                    # Run the project's Jest installation
+wasitme --base HEAD -- jest src/cart.test.js -t subtotal
+wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
+
+WasItMe defaults to Vitest. A direct `-- jest` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest` or `vitest`.
+
+Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and change-based selection such as `--onlyChanged` conflict with the comparison.
 
 <details>
 <summary><strong>Run without npm link or use a package script</strong></summary>
 
 From the project you want to check, run `node /path/to/WasItMe/bin/wasitme.js`. WasItMe isn't published on npm.
 
-The default command is `vitest run`. You can also pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs Vitest once and forwards arguments. Put file filters before Vitest flags so retries can replace them. Let WasItMe set the reporter and output file.
+Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
 
@@ -80,7 +88,7 @@ The default command is `vitest run`. You can also pass `-- npm test`, `-- pnpm t
 | **Passed on retry** | `cold cache` passed on the second run. This suggests an intermittent failure. |
 | **Inconclusive** | `new discount` didn't exist on the base. Skipped tests and errors that change between runs can also leave the result inconclusive. |
 
-WasItMe shows the declaration line when Vitest provides it, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. The command targets the full test name and, when available, its declaration line.
+WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. Both runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
 
 When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
 
@@ -103,6 +111,7 @@ In your project, select the regression test and the revision that contains the b
 
 ```bash
 wasitme --verify-fix --base HEAD -- vitest run src/cart.test.ts -t subtotal
+wasitme --verify-fix --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart.test.ts
 ```
 
@@ -116,7 +125,9 @@ wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart
 | Passed | Failed | `introduced-failure` |
 | Incomplete or inconsistent comparison | | `unknown` |
 
-Verification exits **0** when at least one fix is verified and all other executed cases pass on both sides. Exit **1** means no fix was reproduced or a current failure remains. Exit **2** takes precedence for incomplete comparisons and operational errors. A baseline failure requires explicit `AssertionError:` messages. A missing import, runtime exception, skipped retry or inconsistent baseline yields `unknown`. Initially skipped cases include those excluded by `-t` and are outside the comparison. An entirely skipped run exits 2.
+Jest also supports JS and TS test files inside `__tests__` directories. Verification requires explicit `AssertionError:` messages from Vitest or structured `matcherResult` evidence from Jest. A missing import, baseline runtime exception, skipped retry, inconsistent baseline or internal Jest retry yields `unknown`. Initially skipped cases include those excluded by `-t` and are outside the comparison. An entirely skipped run exits 2.
+
+Verification exits **0** when at least one fix is verified and all other executed cases pass on both sides. Exit **1** means no fix was reproduced or a current failure remains. Exit **2** takes precedence for incomplete comparisons and operational errors.
 
 JSON lists copied paths in `appliedTests`. For verification, read `verification` and `exitCode`. Each entry includes `runs.current`, `runs.base` and `reproduce`. The v1 `summary` and `failures` still describe initial failures. `--only` and `--fail-on` are available only for attribution.
 
@@ -156,7 +167,7 @@ Make the CLI available in the target project with `npm link` from this checkout,
 
 Example guidance for `AGENTS.md` or `CLAUDE.md`
 
-> When Vitest fails after local edits, run `wasitme --base HEAD --quiet --json`. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
+> When tests fail after local edits, run `wasitme --base HEAD --quiet --json` and add `--runner jest` for Jest. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
 
 ### JSON protocol
 

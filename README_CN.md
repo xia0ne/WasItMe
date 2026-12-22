@@ -4,6 +4,7 @@
   <p><a href="README.md">English</a> · 中文</p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
+  <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
@@ -16,7 +17,7 @@
 
 ## 功能
 
-- **对照 Git 基线**：先在当前目录运行 Vitest，连同未提交的改动一起测试。对持续失败的用例，再到临时 Git 工作树里验证。无需暂存改动或切换分支。
+- **对照 Git 基线**：先在当前目录运行 Vitest 或 Jest，连同未提交的改动一起测试。对持续失败的用例，再到临时 Git 工作树里验证。无需暂存改动或切换分支。
 - **重跑失败文件**：只重跑包含失败用例的文件，找出重试后能通过的测试。默认模式下首次运行全部通过时，直接结束。
 - **验证修复**：用新增或修改过的测试，检查断言能否在旧代码上失败、在当前工作区稳定通过。
 - **定位并复现失败**：查看测试位置、相对基线的改动和单条复现命令，也可以生成适合贴进 PR 的 Markdown 摘要，或导出带执行记录和报错的 JSON。
@@ -34,7 +35,7 @@ npm ci
 npm run demo
 ```
 
-演示会创建一个临时 Git 仓库，故意改错购物车的计算公式，跑一遍真实的 Vitest 测试，结束后自动清理。
+演示会创建一个临时 Git 仓库，故意改错购物车的计算公式，运行 Vitest 后自动清理。执行 `npm run demo -- --runner jest` 可用 Jest 跑相同的用例。追加 `--verify-fix` 可体验修复验证。
 
 运行 `npm run demo -- --only branch-only`，可以集中查看仅在当前分支失败的用例。终端会显示定义行和复现命令。
 
@@ -51,7 +52,7 @@ Branch only  1
 
 **用在自己的项目里**
 
-在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 的单包 Git 项目，按需选择一条命令：
+在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 或 Jest 的单包 Git 项目，按需选择一条命令：
 
 ```bash
 wasitme                                  # 与当前分支的分叉点对比
@@ -59,15 +60,22 @@ wasitme --base HEAD                      # 只看未提交的改动
 wasitme --base-retries 2 --timeout 60    # 基线最多跑三轮，每轮限时 60 秒
 wasitme --base origin/main -- pnpm test  # 与本地 origin/main 指向的提交对比
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
+wasitme --runner jest                    # 运行项目已安装的 Jest
+wasitme --base HEAD -- jest src/cart.test.js -t subtotal
+wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
+
+默认使用 Vitest。直接传入 `-- jest` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest` 或 `vitest`。
+
+WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 `--onlyChanged` 等按变更筛选的选项会与对照流程冲突。
 
 <details>
 <summary><strong>不做全局链接，或使用项目里的测试脚本</strong></summary>
 
 也可以进入要检查的项目，直接运行 `node /path/to/WasItMe/bin/wasitme.js`。WasItMe 尚未发布到 npm。
 
-默认执行 `vitest run`。如果项目的测试脚本只运行一次 Vitest 且能转发参数，也可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。文件名请放在 Vitest 选项之前，方便重试时替换。报告格式和输出文件由 WasItMe 设置。
+如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
 
@@ -80,7 +88,7 @@ wasitme --help
 | **Passed on retry** · 重试通过 | `cold cache` 第二次运行就通过了，可能是偶发问题。 |
 | **Inconclusive** · 无法判断 | 基线上没有 `new discount` 这个新测试。用例被跳过、每次报错不同，也可能导致无法判断。 |
 
-WasItMe 优先显示 Vitest 提供的用例定义行。如果堆栈指向同文件中的另一行，报告也会标出失败行。缺少定义位置时，会采用同文件里的堆栈位置。在自己的项目里，把 `Rerun` 后面的命令复制到原工作目录执行，即可按完整用例名和可用的定义行复跑。
+WasItMe 优先显示用例定义行。如果堆栈指向同文件中的另一行，报告也会标出失败行。缺少定义位置时，会采用同文件里的堆栈位置。把 `Rerun` 后面的命令复制到原工作目录执行，即可按完整用例名复跑。Vitest 还会使用可用的定义行，Jest 使用 `--runTestsByPath` 精确匹配文件路径。
 
 有基线时，WasItMe 会检查已提交及本地的测试文件改动，包括未跟踪文件。演示里的 `math.test.js` 追加了新用例，所以购物车测试旁会提示文件改过。定义行或失败行本身有变动时，报告会单独标注。Git 识别出的重命名会显示旧路径。用例匹配仍要求相对路径和完整名称一致，因此移动后的测试可能无法判断。
 
@@ -103,6 +111,7 @@ WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色
 
 ```bash
 wasitme --verify-fix --base HEAD -- vitest run src/cart.test.ts -t subtotal
+wasitme --verify-fix --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart.test.ts
 ```
 
@@ -116,7 +125,9 @@ wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart
 | 通过 | 失败 | `introduced-failure` · 当前引入失败 |
 | 对照不完整或结果不稳定 | | `unknown` · 无法判断 |
 
-至少一条用例验证修复，且其余实际执行的用例两边都通过时，退出码为 **0**。没有复现问题或当前仍有失败时返回 **1**。无法判断或运行异常时优先返回 **2**。基线失败需要明确的 `AssertionError:` 报错。导入缺失、基线运行时异常、重跑时跳过或基线结果不稳定都会得到 `unknown`。首次跳过的用例（包括被 `-t` 过滤的用例）不参与对照，全部跳过时返回 2。
+Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时，基线失败需要 Vitest 明确的 `AssertionError:` 报错或 Jest 的 `matcherResult` 断言记录。导入缺失、基线运行时异常、重跑时跳过、基线结果不稳定或 Jest 内部重试都会得到 `unknown`。首次跳过的用例（包括被 `-t` 过滤的用例）不参与对照，全部跳过时返回 2。
+
+至少一条用例验证修复，且其余实际执行的用例两边都通过时，退出码为 **0**。没有复现问题或当前仍有失败时返回 **1**。无法判断或运行异常时优先返回 **2**。
 
 JSON 的 `appliedTests` 列出已复制的路径。验证修复时查看 `verification` 和 `exitCode`，每条记录含 `runs.current`、`runs.base` 和 `reproduce`。v1 的 `summary` 和 `failures` 仍记录首次失败的归因结果。`--only` 和 `--fail-on` 仅用于失败归因。
 
@@ -138,7 +149,7 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 - `--only` 支持 `branch-only`、`also-on-base`、`retry-passed` 和 `unknown`，作用于终端、Markdown 和 JSON 输出。退出码按完整分析结果计算。筛选后的 JSON 还包含 `totalFailures` 和 `only`。
 - `--quiet` 隐藏进度并精简终端报告，`--verbose` 展开每轮耗时和不同报错，两者互斥。`--no-color` 关闭终端颜色，重定向输出时自动使用纯文本。
 - JSON 用 `durationMs` 记录总耗时，进入基线对照时还会记录 `baseRef` 和 `baseMode`。每个失败用例都带有复现命令参数数组 `reproduce`。有源码位置时，`line`、`column`、`locationKind` 和 `failureLine` 表示定位信息。`fileChange` 表示文件状态，`previousFile` 记录重命名前的路径，`changedLines` 只列出与改动重合的定义行和失败行。
-- JSON 中的 `stages` 记录每轮测试进程的耗时。每个失败用例的 `runs.current` 和 `runs.base` 分别记录当前工作区与基线上的状态、归一化报错和 Vitest 提供的用例耗时（毫秒）。无法判断时可查看 `reasonCode` 和 `reason`，运行诊断信息在顶层 `problems` 中。
+- JSON 中的 `stages` 记录每轮测试进程的耗时。每个失败用例的 `runs.current` 和 `runs.base` 分别记录当前工作区与基线上的状态、归一化报错和测试框架提供的用例耗时（毫秒）。无法判断时可查看 `reasonCode` 和 `reason`，运行诊断信息在顶层 `problems` 中。
 - 测试套件异常只影响对应文件，重名只影响有歧义的用例。WasItMe 会继续对照其他失败用例，并以退出码 2 结束。全局运行错误会中止对照。
 - `--timeout` 为每轮测试单独计时，包括重试和基线对照。取值为 1 到 2147483 的整数秒，默认不限时。运行测试时发生超时或收到 SIGINT、SIGTERM 信号，WasItMe 会终止测试进程组并清理临时工作树。
 
@@ -156,7 +167,7 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 
 可在 `AGENTS.md` 或 `CLAUDE.md` 中加入以下说明。
 
-> 本地修改后 Vitest 失败时，运行 `wasitme --base HEAD --quiet --json`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
+> 本地修改后测试失败时，运行 `wasitme --base HEAD --quiet --json`。Jest 项目追加 `--runner jest`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
 
 ### JSON 协议
 
