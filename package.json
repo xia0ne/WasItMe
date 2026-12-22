@@ -1,6 +1,6 @@
 {
   "name": "wasitme",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Compare Vitest and Jest failures against Git and verify regression fixes.",
   "private": true,
   "license": "UNLICENSED",
