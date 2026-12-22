@@ -23,6 +23,10 @@ function git(...args) {
   }).replace(/\n$/, "");
 }
 
+export function gitRoot() {
+  return realpathSync(git("rev-parse", "--show-toplevel"));
+}
+
 function resolve(ref) {
   try {
     return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
@@ -72,7 +76,7 @@ function changedLines(cwd, sha, paths) {
 }
 
 export function testChanges(sha, failures, cwd = process.cwd()) {
-  const root = realpathSync(git("rev-parse", "--show-toplevel"));
+  const root = gitRoot();
   const files = new Set();
   for (const { file } of failures) {
     const path = relative(root, absolute(cwd, file));
@@ -183,7 +187,7 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
   let cache;
   try {
     const { root, cwd } = measure("checkout", () => {
-      const root = realpathSync(git("rev-parse", "--show-toplevel"));
+      const root = gitRoot();
       const subdir = relative(root, source);
       if (subdir === ".." || subdir.startsWith("../"))
         throw new Error("Working directory outside the Git root.");

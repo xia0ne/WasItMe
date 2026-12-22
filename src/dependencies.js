@@ -119,9 +119,9 @@ function copyModules(root, checkout, source, destination, members, cache) {
   copyDirectory(modules, destination, cache?.restore(destination));
 }
 
-export function dependencies(root, checkout, cwd, createCache) {
+export function checkDependencies(root, cwd, checkout) {
   const packages = workspaces(root);
-  if (!isDeepStrictEqual(packages, workspaces(checkout))) {
+  if (checkout && !isDeepStrictEqual(packages, workspaces(checkout))) {
     throw new Error("Workspace membership differs on the baseline.");
   }
   const members = packages && new Set(packages.map((pkg) => join(root, pkg.path)));
@@ -135,10 +135,11 @@ export function dependencies(root, checkout, cwd, createCache) {
     }
   }
   for (const dir of dirs) {
-    const destination = join(checkout, relative(root, dir));
+    const destination = checkout && join(checkout, relative(root, dir));
     for (const file of manifests) {
+      if (!checkout && file !== "package.json" && file !== "pnpm-workspace.yaml") continue;
       const current = inputs(dir, file);
-      if (!isDeepStrictEqual(current, inputs(destination, file))) {
+      if (destination && !isDeepStrictEqual(current, inputs(destination, file))) {
         throw new Error(relative(root, join(dir, file)) +
           " differs on the baseline. Cannot safely reuse dependencies.");
       }
@@ -151,6 +152,11 @@ export function dependencies(root, checkout, cwd, createCache) {
       }
     }
   }
+  return { dirs, members };
+}
+
+export function dependencies(root, checkout, cwd, createCache) {
+  const { dirs, members } = checkDependencies(root, cwd, checkout);
   let cache;
   for (const dir of dirs) {
     const source = join(dir, "node_modules");

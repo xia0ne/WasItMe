@@ -35,7 +35,7 @@ export function selectRunner(command, requested, cwd = process.cwd()) {
   return vitest;
 }
 
-function findRunner(dir, runner) {
+export function findRunner(dir, runner) {
   while (true) {
     const bin = join(dir, "node_modules", runner.bin);
     if (existsSync(bin)) return bin;

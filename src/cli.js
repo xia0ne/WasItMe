@@ -6,12 +6,15 @@ import { analyze, emptyReport } from "./analyze.js";
 import { manageCache } from "./cache.js";
 import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
+import { doctor } from "./doctor.js";
+import pkg from "../package.json" with { type: "json" };
 import { githubReport } from "./github.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
   "WasItMe · Check Vitest or Jest failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n" +
+  "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n\n" +
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
@@ -34,6 +37,7 @@ const help =
   "  --markdown         Print a pull request summary\n" +
   "  --github           Emit GitHub Actions annotations, step summary and outputs\n" +
   "  --report <path>    Also save Markdown to a file\n" +
+  "  -v, --version      Show the installed version\n" +
   "  -h, --help         Show help\n\n" +
   "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.\n" +
   "Verification: 0 verified and green, 1 no fix or still failing, 2 inconclusive.\n" +
@@ -53,11 +57,12 @@ function exitCode(report, failOn) {
   return selected.length ? 1 : 0;
 }
 
-function parseOptions(args, program) {
+function parseOptions(args, program, inspecting) {
   const { values } = parseArgs({
     args,
     options: {
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
       base: { type: "string" },
       runner: { type: "string" },
       workspace: { type: "string", multiple: true },
@@ -84,7 +89,17 @@ function parseOptions(args, program) {
     console.log(help);
     return;
   }
-  projectDefaults(values, program);
+  if (values.version) {
+    console.log(pkg.version);
+    return;
+  }
+  if (inspecting) {
+    const allowed = ["base", "runner", "workspace", "no-config", "json"];
+    const invalid = Object.keys(values).find((name) => !allowed.includes(name));
+    if (invalid || program) throw new Error("doctor accepts --base, --runner, --workspace, --no-config and --json.");
+  }
+  const config = projectDefaults(values, program);
+  if (values.base !== undefined && !values.base.trim()) throw new Error("--base requires a revision.");
   values.retries ??= "1";
   values["base-retries"] ??= "0";
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
@@ -110,7 +125,7 @@ function parseOptions(args, program) {
   ) {
     throw new Error("--timeout must be an integer from 1 to 2147483 seconds.");
   }
-  return { values, only, failOn };
+  return { values, only, failOn, config };
 }
 
 function summarize({ total, failures }) {
@@ -149,6 +164,16 @@ export async function main(argv) {
   const split = argv.indexOf("--");
   const args = split < 0 ? argv : argv.slice(0, split);
   const command = split < 0 ? [] : argv.slice(split + 1);
+  if (args[0] === "doctor") {
+    let options;
+    try {
+      options = parseOptions(args.slice(1), command[0], true);
+    } catch (error) {
+      return doctor(undefined, args.includes("--json"), error);
+    }
+    if (options) return doctor(options, options.values.json);
+    return;
+  }
   const github = args.includes("--github") && !args.includes("--json");
   if (github && (!process.env.GITHUB_OUTPUT || !process.env.GITHUB_STEP_SUMMARY)) {
     throw new Error("--github requires GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.");
