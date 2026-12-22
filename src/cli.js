@@ -2,7 +2,7 @@ import { parseArgs, stripVTControlCharacters } from "node:util";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { analyze } from "./analyze.js";
+import { analyze, emptyReport } from "./analyze.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
@@ -33,10 +33,9 @@ function exitCode(report, failOn) {
   return selected.length ? 1 : 0;
 }
 
-export async function main(argv) {
-  const split = argv.indexOf("--");
+function parseOptions(args) {
   const { values } = parseArgs({
-    args: split < 0 ? argv : argv.slice(0, split),
+    args,
     options: {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
@@ -71,10 +70,41 @@ export async function main(argv) {
   ) {
     throw new Error("--timeout must be an integer from 1 to 2147483 seconds.");
   }
-  const tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
+  return { values, only, failOn };
+}
+
+function summarize({ total, failures }) {
+  const counts = { "branch-only": 0, "also-on-base": 0, "retry-passed": 0, unknown: 0 };
+  for (const { verdict } of failures) counts[verdict]++;
+  return {
+    total,
+    failed: failures.length,
+    branchOnly: counts["branch-only"],
+    alsoOnBase: counts["also-on-base"],
+    retryPassed: counts["retry-passed"],
+    inconclusive: counts.unknown,
+  };
+}
+
+function recordError(report, stage, error) {
+  report.problems.push(error.message);
+  report.diagnostics.push({ code: stage, stage, message: error.message });
+  report.exitCode = 2;
+}
+
+export async function main(argv) {
+  const split = argv.indexOf("--");
+  const args = split < 0 ? argv : argv.slice(0, split);
+  const command = split < 0 ? [] : argv.slice(split + 1);
+  let options;
+  let report = emptyReport();
+  let tmp;
   try {
-    const command = split < 0 ? [] : argv.slice(split + 1);
-    const report = await analyze(
+    options = parseOptions(args);
+    if (!options) return;
+    const { values } = options;
+    tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
+    report = await analyze(
       command,
       {
         base: values.base,
@@ -85,27 +115,40 @@ export async function main(argv) {
       tmp,
       values.quiet ? () => {} : console.error,
     );
-    report.failOn = failOn;
-    report.exitCode = exitCode(report, failOn);
-    const output = only
-      ? {
-          ...report,
-          only,
-          totalFailures: report.failures.length,
-          failures: report.failures.filter((test) => only.includes(test.verdict)),
-        }
-      : report;
-    if (values.report) writeFileSync(values.report, render(output, true) + "\n", { flag: "wx" });
-    if (values.markdown) {
-      for (const problem of report.problems) console.error(stripVTControlCharacters(problem));
-      if (report.changeWarning) console.error(stripVTControlCharacters(report.changeWarning));
-    }
-    const display = { quiet: values.quiet, verbose: values.verbose, noColor: values["no-color"] };
-    console.log(
-      values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
-    );
-    return report;
+  } catch (error) {
+    if (!args.includes("--json")) throw error;
+    recordError(report, options ? "runner-error" : "usage", error);
+    console.error("WasItMe: " + error.message);
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
+  const { values, only, failOn } = options ?? { values: { json: true }, failOn: [] };
+  report.summary = summarize(report);
+  report.failOn = failOn;
+  report.exitCode = exitCode(report, failOn);
+  const output = only
+    ? {
+        ...report,
+        only,
+        totalFailures: report.failures.length,
+        failures: report.failures.filter((test) => only.includes(test.verdict)),
+      }
+    : report;
+  if (values.report) {
+    try {
+      writeFileSync(values.report, render(output, true) + "\n", { flag: "wx" });
+    } catch (error) {
+      recordError(report, "report-write", error);
+      output.exitCode = report.exitCode;
+    }
+  }
+  if (values.markdown) {
+    for (const problem of report.problems) console.error(stripVTControlCharacters(problem));
+    if (report.changeWarning) console.error(stripVTControlCharacters(report.changeWarning));
+  }
+  const display = { quiet: values.quiet, verbose: values.verbose, noColor: values["no-color"] };
+  console.log(
+    values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
+  );
+  return report;
 }

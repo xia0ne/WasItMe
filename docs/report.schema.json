@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WasItMe report v1",
+  "type": "object",
+  "required": [
+    "schemaVersion", "summary", "exitCode", "failOn", "total", "base", "durationMs",
+    "stages", "failures", "diagnostics", "problems"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "exitCode": { "enum": [0, 1, 2] },
+    "failOn": {
+      "oneOf": [
+        { "const": ["any"] },
+        { "type": "array", "items": { "$ref": "#/$defs/verdict" }, "uniqueItems": true }
+      ]
+    },
+    "only": { "type": "array", "items": { "$ref": "#/$defs/verdict" }, "minItems": 1 },
+    "total": { "$ref": "#/$defs/count" },
+    "totalFailures": { "$ref": "#/$defs/count" },
+    "base": { "type": ["string", "null"] },
+    "baseRef": { "type": "string" },
+    "baseMode": { "enum": ["exact", "merge-base"] },
+    "changeWarning": { "type": "string" },
+    "durationMs": { "$ref": "#/$defs/count" },
+    "summary": {
+      "type": "object",
+      "description": "Counts across the complete initial run, before --only filtering.",
+      "required": ["total", "failed", "branchOnly", "alsoOnBase", "retryPassed", "inconclusive"],
+      "properties": {
+        "total": { "$ref": "#/$defs/count" },
+        "failed": { "$ref": "#/$defs/count" },
+        "branchOnly": { "$ref": "#/$defs/count" },
+        "alsoOnBase": { "$ref": "#/$defs/count" },
+        "retryPassed": { "$ref": "#/$defs/count" },
+        "inconclusive": { "$ref": "#/$defs/count" }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "durationMs"],
+        "properties": {
+          "stage": { "type": "string" },
+          "durationMs": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" } },
+    "problems": { "type": "array", "items": { "type": "string" } },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "stage", "message"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "stage": { "type": "string" },
+          "message": { "type": "string" },
+          "file": { "type": "string" },
+          "name": { "type": "string" }
+        }
+      }
+    }
+  },
+  "dependentRequired": { "only": ["totalFailures"] },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "position": { "type": "integer", "minimum": 1 },
+    "verdict": { "enum": ["branch-only", "also-on-base", "retry-passed", "unknown"] },
+    "status": { "enum": ["passed", "failed", "skipped", "missing"] },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["status", "error", "durationMs"],
+        "properties": {
+          "status": { "$ref": "#/$defs/status" },
+          "error": { "type": ["string", "null"] },
+          "durationMs": { "type": ["number", "null"], "minimum": 0 }
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": ["file", "name", "error", "verdict", "runs", "retries", "baseStatus", "reproduce"],
+      "properties": {
+        "file": { "type": "string" },
+        "name": { "type": "string" },
+        "error": { "type": "string" },
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "reasonCode": { "type": "string" },
+        "reason": { "type": "string" },
+        "line": { "$ref": "#/$defs/position" },
+        "column": { "$ref": "#/$defs/position" },
+        "locationKind": { "enum": ["definition", "failure"] },
+        "failureLine": { "$ref": "#/$defs/position" },
+        "reproduce": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "fileChange": { "enum": ["unchanged", "modified", "added", "renamed"] },
+        "previousFile": { "type": "string" },
+        "changedLines": { "type": "array", "items": { "$ref": "#/$defs/position" } },
+        "retries": { "type": "array", "items": { "$ref": "#/$defs/status" } },
+        "baseStatus": { "anyOf": [{ "$ref": "#/$defs/status" }, { "type": "null" }] },
+        "baseError": { "type": "string" },
+        "runs": {
+          "type": "object",
+          "required": ["current", "base"],
+          "properties": {
+            "current": { "$ref": "#/$defs/attempts", "minItems": 1 },
+            "base": { "$ref": "#/$defs/attempts" }
+          }
+        }
+      },
+      "if": { "properties": { "verdict": { "const": "unknown" } } },
+      "then": { "required": ["reason", "reasonCode"] }
+    }
+  }
+}

@@ -21,6 +21,13 @@ test("a green npm test run does not need a valid base", (t) => {
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.total, 1);
+  assert.equal(report.schemaVersion, 1);
+  assert.deepEqual(report.summary, {
+    total: 1, failed: 0, branchOnly: 0, alsoOnBase: 0, retryPassed: 0, inconclusive: 0,
+  });
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(report.failOn, ["any"]);
+  assert.equal(report.exitCode, 0);
   assert.deepEqual(report.failures, []);
 });
 
@@ -64,6 +71,9 @@ test("reports matching failures, a retry pass and changed errors without oversta
   const report = JSON.parse(result.stdout);
   const byName = Object.fromEntries(report.failures.map((f) => [f.name, f]));
   assert.equal(byName.tax.verdict, "also-on-base");
+  assert.deepEqual(report.summary, {
+    total: 4, failed: 4, branchOnly: 0, alsoOnBase: 1, retryPassed: 1, inconclusive: 2,
+  });
   assert.equal(byName.total.verdict, "unknown");
   assert.equal(byName.total.reason, "Different failure on baseline");
   assert.equal(byName.race.verdict, "retry-passed");
@@ -81,6 +91,7 @@ test("marks a dependency mismatch incomplete and releases the failed comparison"
   assert.equal(result.status, 2);
   const report = JSON.parse(result.stdout);
   assert.match(report.problems.join(" "), /package-lock.json differs/);
+  assert.equal(report.diagnostics[0].code, "checkout");
   assert.equal(report.failures[0].verdict, "unknown");
   assert.equal(repo.git("worktree", "list", "--porcelain"), before);
 });
@@ -322,9 +333,11 @@ test("a broken suite and duplicate names leave unique failures comparable", (t) 
   );
   const result = run(repo);
   assert.equal(result.status, 2, result.stdout);
-  const { failures, problems } = JSON.parse(result.stdout);
+  const { failures, problems, diagnostics } = JSON.parse(result.stdout);
   assert.match(problems.join(" "), /bad setup/);
   assert.match(problems.join(" "), /Duplicate test name/);
+  assert.ok(diagnostics.some((d) => d.code === "duplicate-name" && d.name === "same"));
+  assert.ok(diagnostics.some((d) => d.code === "suite-error" && d.file === "bad.test.js"));
   assert.equal(failures.find((f) => f.name === "total").verdict, "branch-only");
   const duplicates = failures.filter((f) => f.name === "same");
   assert.equal(duplicates.length, 2);
@@ -374,6 +387,9 @@ test("--only filters JSON and saved Markdown while hidden unknowns still exit 2"
   assert.equal(result.stderr, "");
   const report = JSON.parse(result.stdout);
   assert.equal(report.totalFailures, 2);
+  assert.equal(report.summary.inconclusive, 1);
+  assert.equal(report.summary.failed, 2);
+  assert.equal(report.summary.branchOnly, 1);
   assert.deepEqual(report.failures.map((item) => item.name), ["total"]);
   const markdown = readFileSync(join(repo.cwd, "out.md"), "utf8");
   assert.match(markdown, /Showing 1 of 2/);
@@ -441,4 +457,29 @@ test("--fail-on rejects typos and combinations with any", () => {
     assert.match(result.stderr, /--fail-on expects/);
     assert.doesNotMatch(result.stderr, /Running tests/);
   }
+});
+
+test("JSON usage errors have a versioned report and bypass Vitest", () => {
+  const result = run({ cwd: process.cwd() }, "--fail-on=typo");
+  assert.equal(result.status, 2);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.exitCode, 2);
+  assert.equal(report.diagnostics[0].code, "usage");
+  assert.equal(report.summary.total, 0);
+  assert.deepEqual(report.stages, []);
+});
+
+test("report write errors retain the filtered JSON evidence and protect existing files", (t) => {
+  const repo = fixture(green.replace("expect(4)", "expect(5)"));
+  t.after(repo.cleanup);
+  repo.write("existing.md", "original");
+  const result = run(repo, "--only=also-on-base", "--fail-on=branch-only", "--report=existing.md");
+  const report = JSON.parse(result.stdout);
+  assert.equal(result.status, 2);
+  assert.equal(report.exitCode, 2);
+  assert.equal(report.diagnostics[0].code, "report-write");
+  assert.equal(report.summary.alsoOnBase, 1);
+  assert.equal(report.failures.length, 1);
+  assert.equal(readFileSync(join(repo.cwd, "existing.md"), "utf8"), "original");
 });

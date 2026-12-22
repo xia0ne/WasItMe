@@ -118,11 +118,19 @@ function mapStatus(status) {
 }
 
 export function parseVitest(report, cwd) {
-  const result = { tests: [], problems: [], blockedFiles: new Set(), globalProblem: false };
-  const { tests, problems, blockedFiles } = result;
+  const result = {
+    tests: [],
+    diagnostics: [],
+    blockedFiles: new Set(),
+    globalProblem: false,
+    get problems() {
+      return this.diagnostics.map((item) => item.message);
+    },
+  };
+  const { tests, diagnostics, blockedFiles } = result;
 
-  function problem(message, file) {
-    problems.push(message);
+  function problem(message, file, code = "invalid-report") {
+    diagnostics.push({ code, message, file });
     if (file) blockedFiles.add(file);
     else result.globalProblem = true;
   }
@@ -180,7 +188,12 @@ export function parseVitest(report, cwd) {
         if (!reportedDuplicates.has(key)) {
           reportedDuplicates.add(key);
           // Only this identity is ambiguous. Other tests in the file can still be compared.
-          problems.push(`Duplicate test name in ${file}: ${name}`);
+          diagnostics.push({
+            code: "duplicate-name",
+            message: `Duplicate test name in ${file}: ${name}`,
+            file,
+            name,
+          });
         }
       } else {
         seen.add(key);
@@ -190,16 +203,17 @@ export function parseVitest(report, cwd) {
     const suiteMessage = cleanError(suite.message, variants);
     if (suiteMessage) {
       const label = suite.status === "failed" ? "Suite failed" : "Suite reported an error";
-      problem(`${label}: ${file}: ${suiteMessage}`, file);
+      problem(`${label}: ${file}: ${suiteMessage}`, file, "suite-error");
     } else if (suite.status === "failed" && !suiteHasFailedTest) {
-      problem(`Suite failed: ${file}`, file);
+      problem(`Suite failed: ${file}`, file, "suite-error");
     }
   }
 
   const rawUnhandled = [...collectErrors(report.unhandledErrors), ...collectErrors(report.errors)];
   for (const entry of rawUnhandled) {
     const message = cleanError(errorSource(entry), variants);
-    problem(message ? `Unhandled error: ${message}` : "Unhandled error in Vitest run");
+    const detail = message ? `Unhandled error: ${message}` : "Unhandled error in Vitest run";
+    problem(detail, undefined, "unhandled-error");
   }
 
   const hasFailedTest = tests.some((item) => item.status === "failed");
@@ -209,7 +223,7 @@ export function parseVitest(report, cwd) {
   } else if (
     report.success === false && !hasFailedTest && !blockedFiles.size && !result.globalProblem
   ) {
-    problem("Vitest reported failure without a failed test");
+    problem("Vitest reported failure without a failed test", undefined, "runner-error");
   }
 
   return result;

@@ -80,6 +80,7 @@ test("maps Vitest 4/5 results and statuses", () => {
       },
     ],
     problems: [],
+    diagnostics: [],
     blockedFiles: new Set(),
     globalProblem: false,
   });
@@ -303,12 +304,18 @@ test("reports unhandled errors and failed runs with no failed test", () => {
   assert.deepEqual(parseVitest(report([], { success: false }), CWD), {
     tests: [],
     problems: ["Vitest reported failure without a failed test"],
+    diagnostics: [{
+      code: "runner-error",
+      message: "Vitest reported failure without a failed test",
+      file: undefined,
+    }],
     blockedFiles: new Set(),
     globalProblem: true,
   });
   assert.deepEqual(parseVitest(report([], { success: true }), CWD), {
     tests: [],
     problems: [],
+    diagnostics: [],
     blockedFiles: new Set(),
     globalProblem: false,
   });

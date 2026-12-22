@@ -4,12 +4,19 @@ import { existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { parseVitest } from "./vitest.js";
 
+function runnerError(diagnosticCode, message) {
+  return Object.assign(new Error(message), { diagnosticCode });
+}
+
 function findVitest(dir) {
   while (true) {
     const bin = join(dir, "node_modules/vitest/vitest.mjs");
     if (existsSync(bin)) return bin;
     if (existsSync(join(dir, ".git")) || dir === dirname(dir))
-      throw new Error("Install Vitest in this project first, or pass -- pnpm test.");
+      throw runnerError(
+        "missing-vitest",
+        "Install Vitest in this project first, or pass -- pnpm test.",
+      );
     dir = dirname(dir);
   }
 }
@@ -18,11 +25,11 @@ function invocation(command, files) {
   const [program = "vitest", ...args] = command;
   const runner = program === "vitest";
   if (!runner && !["npm", "pnpm", "yarn"].includes(program)) {
-    throw new Error("Supported commands: vitest run, npm test, pnpm test, yarn test.");
+    throw runnerError("usage", "Supported commands: vitest run, npm test, pnpm test, yarn test.");
   }
   if (args[0] === "run") args.shift();
   if (!runner) {
-    if (args.shift() !== "test") throw new Error("Expected a package manager test script.");
+    if (args.shift() !== "test") throw runnerError("usage", "Expected a package manager test script.");
     if (args[0] === "--") args.shift();
   }
   if (
@@ -33,7 +40,8 @@ function invocation(command, files) {
         ) || ["-w", "-u"].includes(arg),
     )
   ) {
-    throw new Error(
+    throw runnerError(
+      "usage",
       "WasItMe manages the Vitest root, run mode and JSON reporter. Remove conflicting options.",
     );
   }
@@ -83,8 +91,8 @@ async function waitForRunner(child, timeoutSeconds) {
   function stop(signal) {
     if (stopped) return;
     stopped = signal
-      ? "Tests interrupted by " + signal
-      : "Tests timed out after " + timeoutSeconds + "s";
+      ? runnerError("interrupted", "Tests interrupted by " + signal)
+      : runnerError("timeout", "Tests timed out after " + timeoutSeconds + "s");
     signalGroup("SIGTERM");
     forceTimer = setTimeout(() => {
       signalGroup("SIGKILL");
@@ -102,9 +110,9 @@ async function waitForRunner(child, timeoutSeconds) {
     if (stopped) {
       // A package manager can exit before its workers, even if they closed their pipes.
       signalGroup("SIGKILL");
-      throw new Error(stopped);
+      throw stopped;
     }
-    if (signal) throw new Error("Tests terminated by " + signal);
+    if (signal) throw runnerError("interrupted", "Tests terminated by " + signal);
     return code;
   } finally {
     clearTimeout(timeout);
@@ -149,18 +157,27 @@ export async function run(command, cwd, output, files = [], timeoutSeconds) {
   }
   const code = await waitForRunner(child, timeoutSeconds);
   if (!existsSync(output))
-    throw new Error(
+    throw runnerError(
+      "missing-report",
       "No Vitest JSON report (exit " + code + "). Check the command.\n" + tail.trim(),
     );
-  const report = parseVitest(JSON.parse(readFileSync(output, "utf8")), cwd);
+  let report;
+  try {
+    report = parseVitest(JSON.parse(readFileSync(output, "utf8")), cwd);
+  } catch (error) {
+    throw runnerError("invalid-report", error.message);
+  }
   // A suite load error can explain a nonzero exit even when all collected assertions passed.
   if (!report.blockedFiles.size) {
     if (code !== 0 && !report.tests.some((t) => t.status === "failed")) {
-      report.problems.push("Runner exited " + code + " without a failed assertion.");
+      report.diagnostics.push({
+        code: "runner-error",
+        message: "Runner exited " + code + " without a failed assertion.",
+      });
       report.globalProblem = true;
     }
     if (!report.tests.length) {
-      report.problems.push("No tests collected.");
+      report.diagnostics.push({ code: "no-tests", message: "No tests collected." });
       report.globalProblem = true;
     }
   }

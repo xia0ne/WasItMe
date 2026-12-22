@@ -75,6 +75,8 @@ for (const reason of ["SIGINT", "SIGTERM", "timeout"]) {
     assert.ok(existsSync(ready), output);
     const report = JSON.parse(output);
     assert.match(report.problems[0], /^baseline: /);
+    assert.equal(report.diagnostics[0].code, reason === "timeout" ? "timeout" : "interrupted");
+    assert.equal(report.diagnostics[0].stage, "baseline");
     assert.equal(report.stages.at(-1).stage, "baseline");
     const expected =
       reason === "timeout" ? /timed out after 3s/ : new RegExp("interrupted by " + reason);

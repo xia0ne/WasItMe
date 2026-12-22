@@ -104,23 +104,37 @@ function annotateChanges(report) {
   }
 }
 
+export function emptyReport() {
+  return {
+    schemaVersion: 1,
+    total: 0,
+    base: null,
+    failures: [],
+    problems: [],
+    diagnostics: [],
+    stages: [],
+    durationMs: 0,
+  };
+}
+
 export async function analyze(command, options, tmp, log) {
   const started = performance.now();
   const cwd = process.cwd();
   const { retries, baseRetries = 0 } = options;
-  const report = { total: 0, base: null, failures: [], problems: [], stages: [] };
+  const report = emptyReport();
+  let operation = "initial";
   async function collect(dir, stage, selected = []) {
     const start = performance.now();
+    const previous = operation;
+    operation = stage;
     try {
       const output = join(tmp, stage + ".json");
       const result = await run(command, dir, output, files(selected), options.timeout);
-      for (const problem of result.problems) {
-        report.problems.push(stage === "initial" ? problem : stage + ": " + problem);
+      operation = previous;
+      for (const problem of result.diagnostics) {
+        report.diagnostics.push({ ...problem, stage });
       }
       return result;
-    } catch (error) {
-      if (stage === "initial") throw error;
-      throw new Error(stage + ": " + error.message, { cause: error });
     } finally {
       report.stages.push({ stage, durationMs: Math.round(performance.now() - start) });
     }
@@ -156,12 +170,14 @@ export async function analyze(command, options, tmp, log) {
     }
     if (!pending.length) return report;
 
+    operation = "base-resolution";
     const base = baselineInfo(options.base);
     report.base = base.sha;
     report.baseRef = base.ref;
     report.baseMode = options.base ? "exact" : "merge-base";
     annotateChanges(report);
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
+    operation = "checkout";
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
       pending = pending.filter((test) => {
         if (existsSync(join(dir, test.file))) return true;
@@ -179,13 +195,18 @@ export async function analyze(command, options, tmp, log) {
       for (const test of pending) checkBaseline(test);
     });
   } catch (error) {
-    report.problems.push(error.message);
+    const gitOperation = operation === "base-resolution" || operation === "checkout";
+    const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");
+    report.diagnostics.push({ code, stage: operation, message: error.message });
     for (const test of report.failures) {
       if (test.verdict === "unknown" && !test.reasonCode) {
         inconclusive(test, "comparison-error", "Comparison interrupted");
       }
     }
   } finally {
+    report.problems = report.diagnostics.map(({ stage, message }) =>
+      stage.startsWith("retry-") || stage.startsWith("baseline") ? stage + ": " + message : message,
+    );
     report.durationMs = Math.round(performance.now() - started);
   }
   return report;
