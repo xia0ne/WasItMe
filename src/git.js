@@ -2,12 +2,15 @@ import { execFileSync } from "node:child_process";
 import {
   accessSync,
   constants,
+  copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
 } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { dirname, join, relative } from "node:path";
@@ -176,6 +179,37 @@ function dependencies(root, checkout) {
     if (dir === root) return;
     if (dir === dirname(dir)) throw new Error("Working directory outside the Git root.");
   }
+}
+
+// Vitest can also collect in-source tests. Only overlay standalone test files.
+export function applyTestFile(dir, file) {
+  const parts = file.split("/");
+  if (
+    parts.some((part) => /^(?:|\.|\.\.|\.git|node_modules)$/i.test(part)) ||
+    !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)
+  ) {
+    throw new Error("Expected a local *.test.* or *.spec.* test file: " + file);
+  }
+  let source = process.cwd();
+  let target = dir;
+  const name = parts.pop();
+  for (const part of parts) {
+    source = join(source, part);
+    target = join(target, part);
+    if (!lstatSync(source).isDirectory()) throw new Error("Invalid test directory: " + source);
+    const entry = lstatSync(target, { throwIfNoEntry: false });
+    if (!entry) mkdirSync(target);
+    else if (!entry.isDirectory()) throw new Error("Invalid baseline directory: " + target);
+  }
+  source = join(source, name);
+  target = join(target, name);
+  if (!lstatSync(source).isFile()) throw new Error("Invalid test file: " + file);
+  const existing = lstatSync(target, { throwIfNoEntry: false });
+  if (existing) {
+    if (!existing.isFile()) throw new Error("Invalid baseline test file: " + file);
+    unlinkSync(target);
+  }
+  copyFileSync(source, target, constants.COPYFILE_EXCL);
 }
 
 function canRegisterWorktree() {

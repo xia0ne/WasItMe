@@ -24,10 +24,11 @@ try {
   repo.write("math.test.js", tests + "\ntest('new discount', () => expect(10).toBe(8));");
   process.chdir(repo.cwd);
   const report = await main(["--base", "HEAD", ...process.argv.slice(2)]);
-  // A missing discount test on HEAD is intentional. Verify all four outcomes even with --only.
+  // The discount test is missing on HEAD unless current tests are applied.
   if (report) {
     const verdicts = new Set(report.failures.map((test) => test.verdict));
-    if (report.problems.length || verdicts.size !== 4) process.exitCode = 1;
+    const expected = report.appliedTests ? 3 : 4;
+    if (report.problems.length || verdicts.size !== expected) process.exitCode = 1;
   }
 } catch (error) {
   console.error("WasItMe demo: " + error.message);

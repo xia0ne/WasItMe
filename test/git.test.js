@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../scripts/fixture.js";
-import { baselineInfo, testChanges, withCheckout } from "../src/git.js";
+import { applyTestFile, baselineInfo, testChanges, withCheckout } from "../src/git.js";
 
 function setup(t) {
   const original = process.cwd();
@@ -15,6 +15,24 @@ function setup(t) {
   });
   return repo;
 }
+
+test("test overlays reject non-tests, traversal and linked paths on either side", (t) => {
+  const repo = setup(t);
+  mkdirSync("base");
+  mkdirSync("src");
+  repo.write("src/a.test.js", "current");
+  repo.write("keep", "original");
+  symlinkSync("../keep", "base/math.test.js");
+  symlinkSync("..", "base/src");
+  symlinkSync("src", "linked");
+  symlinkSync("math.test.js", "linked.test.js");
+  for (const file of ["../math.test.js", "/math.test.js", ".git/a.test.js", "node_modules/a.test.js",
+    "package.json", "src/a.test.js", "math.test.js", "linked/a.test.js", "linked.test.js"]) {
+    assert.throws(() => applyTestFile("base", file), /Expected a local|Invalid/, file);
+  }
+  assert.equal(readFileSync("keep", "utf8"), "original");
+  assert.equal(existsSync("a.test.js"), false);
+});
 
 test("default baseline names the ref used for the merge base, explicit refs use the tip", (t) => {
   const repo = setup(t);

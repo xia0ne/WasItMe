@@ -202,6 +202,30 @@ test("an entirely new file has no comparable baseline", (t) => {
   assert.deepEqual(report.problems, []);
 });
 
+test("--apply-tests-to-base overlays only persistent test files and keeps old source", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("value.js", "export default 4;");
+  repo.git("add", "value.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Original value");
+  repo.write("value.js", "export default 5;");
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  mkdirSync(join(repo.cwd, "new"));
+  repo.write("new/add.spec.ts", "import value from '../value.js';" + green.replace("expect(4)", "expect(value)"));
+  repo.write("control.test.js", green);
+  const before = repo.git("worktree", "list", "--porcelain");
+  const edits = repo.git("status", "--porcelain");
+  const result = run(repo, "--apply-tests-to-base", "--base", "HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  const { appliedTests, failures } = JSON.parse(result.stdout);
+  assert.deepEqual(appliedTests.sort(), ["math.test.js", "new/add.spec.ts"]);
+  assert.equal(failures.find((f) => f.file === "math.test.js").verdict, "also-on-base");
+  assert.equal(failures.find((f) => f.file === "new/add.spec.ts").verdict, "branch-only");
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+  assert.equal(repo.git("status", "--porcelain"), edits);
+  assert.equal(readFileSync(join(repo.cwd, "value.js"), "utf8"), "export default 5;");
+});
+
 test("retries only the failing file when multiple files are selected", (t) => {
   const repo = fixture(green);
   t.after(repo.cleanup);

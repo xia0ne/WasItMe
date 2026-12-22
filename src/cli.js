@@ -9,6 +9,7 @@ const help =
   "WasItMe · Check Vitest failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | npm test | pnpm test | yarn test]\n\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
+  "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --retries <n>      Retry failing files 1–5 times (default: 1)\n" +
   "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
   "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
@@ -39,6 +40,7 @@ function parseOptions(args) {
     options: {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
+      "apply-tests-to-base": { type: "boolean" },
       retries: { type: "string", default: "1" },
       "base-retries": { type: "string", default: "0" },
       timeout: { type: "string" },
@@ -108,6 +110,7 @@ export async function main(argv) {
       command,
       {
         base: values.base,
+        applyTestsToBase: values["apply-tests-to-base"],
         retries: Number(values.retries),
         baseRetries: Number(values["base-retries"]),
         timeout: values.timeout && Number(values.timeout),

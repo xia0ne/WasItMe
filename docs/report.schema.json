@@ -21,6 +21,7 @@
     "base": { "type": ["string", "null"] },
     "baseRef": { "type": "string" },
     "baseMode": { "enum": ["exact", "merge-base"] },
+    "appliedTests": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
     "changeWarning": { "type": "string" },
     "durationMs": { "$ref": "#/$defs/count" },
     "summary": {

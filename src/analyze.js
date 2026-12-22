@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import { baselineInfo, testChanges, withCheckout } from "./git.js";
+import { applyTestFile, baselineInfo, testChanges, withCheckout } from "./git.js";
 import { reproduce, run } from "./run.js";
 
 const key = (test) => JSON.stringify([test.file, test.name]);
@@ -104,6 +104,33 @@ function annotateChanges(report) {
   }
 }
 
+function applyTests(dir, pending, report) {
+  const applied = new Set();
+  for (const file of files(pending)) {
+    try {
+      applyTestFile(dir, file);
+      applied.add(file);
+    } catch (error) {
+      report.diagnostics.push({
+        code: "apply-tests", stage: "checkout", file, message: error.message,
+      });
+    }
+  }
+  report.appliedTests = [...applied];
+  return pending.filter((test) => {
+    if (applied.has(test.file)) return true;
+    inconclusive(test, "apply-tests", "Could not apply test file to baseline");
+    return false;
+  });
+}
+
+function onBaseline(dir, test) {
+  if (existsSync(join(dir, test.file))) return true;
+  test.baseStatus = "missing";
+  inconclusive(test, "base-missing", "Missing on baseline");
+  return false;
+}
+
 export function emptyReport() {
   return {
     schemaVersion: 1,
@@ -122,6 +149,7 @@ export async function analyze(command, options, tmp, log) {
   const cwd = process.cwd();
   const { retries, baseRetries = 0 } = options;
   const report = emptyReport();
+  if (options.applyTestsToBase) report.appliedTests = [];
   let operation = "initial";
   async function collect(dir, stage, selected = []) {
     const start = performance.now();
@@ -179,12 +207,9 @@ export async function analyze(command, options, tmp, log) {
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
-      pending = pending.filter((test) => {
-        if (existsSync(join(dir, test.file))) return true;
-        test.baseStatus = "missing";
-        inconclusive(test, "base-missing", "Missing on baseline");
-        return false;
-      });
+      pending = report.appliedTests
+        ? applyTests(dir, pending, report)
+        : pending.filter((test) => onBaseline(dir, test));
       for (let i = 0; i <= baseRetries && pending.length; i++) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
         const stage = i ? "baseline-" + i : "baseline";

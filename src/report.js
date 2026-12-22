@@ -138,6 +138,7 @@ function headingLines(report, markdown, { quiet, verbose }) {
     const ref = report.baseRef ? report.baseRef + " @ " : "";
     const label = report.baseMode === "merge-base" ? "Merge base with " : "Base  ";
     lines.push(label + format(ref + base.slice(0, 8)));
+    if (report.appliedTests) lines.push("Current test files applied to base: " + report.appliedTests.length);
   }
   if (report.only) {
     lines.push("Showing " + failures.length + " of " + failed + " · " + report.only.join(", "));
