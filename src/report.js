@@ -7,6 +7,15 @@ const labels = {
   unknown: ["Inconclusive", "magenta"],
 };
 
+export function parseOnly(value) {
+  if (value === undefined) return;
+  const verdicts = value.split(",").map((part) => part.trim());
+  if (verdicts.some((name) => !Object.hasOwn(labels, name))) {
+    throw new Error("--only expects a comma-separated list of " + Object.keys(labels).join(", ") + ".");
+  }
+  return [...new Set(verdicts)];
+}
+
 function clean(text) {
   return stripVTControlCharacters(text)
     .replace(/\p{Cc}+/gu, " ")
@@ -26,34 +35,157 @@ function code(value) {
   );
 }
 
-export function render(report, markdown = false) {
+function elapsed(ms) {
+  if (ms > 0 && ms < 1) return "<1ms";
+  return ms >= 1000 ? (ms / 1000).toFixed(2) + "s" : Math.round(ms) + "ms";
+}
+
+function quote(arg) {
+  if (/^[a-zA-Z0-9_./:@+-]+$/.test(arg)) return arg;
+  return "'" + arg.replaceAll("'", "'\\''") + "'";
+}
+
+function changeNote(test, verbose) {
+  if (test.fileChange === "added") return "New test file";
+  if (test.fileChange === "unchanged") return verbose ? "Test file unchanged" : "";
+  const notes = [];
+  if (test.previousFile) notes.push("Renamed from " + test.previousFile);
+  if (test.changedLines?.includes(test.line)) {
+    notes.push(
+      test.locationKind === "definition" ? "Test definition line changed" : "Failure line changed",
+    );
+  }
+  if (test.changedLines?.includes(test.failureLine)) {
+    notes.push("Failure line changed");
+  }
+  if (!notes.length && test.fileChange === "modified") return "Test file modified";
+  return notes.join(" · ");
+}
+
+function history(runs, verbose) {
+  return runs
+    .map((run) => {
+      if (!verbose || run.durationMs == null) return run.status;
+      return run.status + " (" + elapsed(run.durationMs) + ")";
+    })
+    .join(" → ");
+}
+
+function errorLines(message, verbose, width) {
+  const parts = stripVTControlCharacters(message).split(/\r?\n/).map(clean).filter(Boolean);
+  if (verbose) return parts;
+  const preview = parts.slice(0, 3).map((line) => {
+    if (line.length <= width) return line;
+    return Array.from(line).slice(0, width - 1).join("") + "…";
+  });
+  if (parts.length > preview.length) preview.push("…");
+  return preview;
+}
+
+function terminalDetails(test, { verbose, width }) {
+  const lines = [];
+  if (test.reason) lines.push(clean(test.reason));
+  const attempts = [];
+  const errors = new Map();
+  if (test.error) errors.set(test.error, "");
+  const histories = [
+    ["Current", test.runs?.current],
+    ["Base", test.runs?.base],
+  ];
+  for (const [label, runs] of histories) {
+    if (!runs?.length) continue;
+    attempts.push(label + "  " + history(runs, verbose));
+    if (verbose) {
+      for (const [index, run] of runs.entries()) {
+        if (run.error && !errors.has(run.error)) {
+          errors.set(run.error, label + " attempt " + (index + 1));
+        }
+      }
+    }
+  }
+  const summary = attempts.join("    ");
+  if (summary.length > width - 4) lines.push(...attempts);
+  else if (summary) lines.push(summary);
+  for (const [message, label] of errors) {
+    if (label) lines.push(label);
+    lines.push(...errorLines(message, verbose, width - 4));
+  }
+  if (test.reproduce?.length) {
+    // Replacing control characters would silently change the command being copied.
+    if (test.reproduce.some((arg) => /\p{Cc}/u.test(arg))) {
+      lines.push("See --json for exact rerun arguments (contains control characters).");
+    } else {
+      const command = test.reproduce.map(quote).join(" ");
+      if (command.length + 11 > width) lines.push("Rerun", command);
+      else lines.push("Rerun  " + command);
+    }
+  }
+  return lines.map((line) => "    " + line);
+}
+
+function headingLines(report, markdown, { quiet, verbose }) {
   const { failures, total, base, problems } = report;
+  const failed = report.totalFailures ?? failures.length;
   const heading =
     !total && problems.length
-      ? "WasItMe · Test run incomplete"
-      : "WasItMe · " + failures.length + " failed / " + total + (total === 1 ? " test" : " tests");
-  const lines = [
-    (markdown ? "### " : "") + heading + (base ? " · base " + base.slice(0, 8) : ""),
-    "",
-  ];
-  if (!failures.length && !problems.length) lines.push("No failed tests. No comparison needed.");
+      ? "Test run incomplete"
+      : failed + " failed / " + total + (total === 1 ? " test" : " tests");
+  const time = report.durationMs == null ? "" : " · " + elapsed(report.durationMs);
+  const lines = [(markdown ? "### " : "") + "WasItMe · " + heading + time];
+  const format = markdown ? code : clean;
+  if (base) {
+    const ref = report.baseRef ? report.baseRef + " @ " : "";
+    const label = report.baseMode === "merge-base" ? "Merge base with " : "Base  ";
+    lines.push(label + format(ref + base.slice(0, 8)));
+  }
+  if (report.only) {
+    lines.push("Showing " + failures.length + " of " + failed + " · " + report.only.join(", "));
+  }
+  if (verbose && !markdown && report.stages?.length) {
+    lines.push("", "Stage timings");
+    for (const { stage, durationMs } of report.stages) {
+      lines.push("  " + stage + "  " + elapsed(durationMs));
+    }
+  }
+  if (!failed && !problems.length && (!quiet || markdown)) {
+    lines.push("", "No failed tests. No comparison needed.");
+  }
+  return lines;
+}
+
+export function render(report, markdown = false, options = {}) {
+  const { failures, problems } = report;
+  const { quiet, verbose, noColor, width = process.stdout.columns || 100 } = options;
+  const lines = headingLines(report, markdown, options);
+  const colored = !markdown && !noColor && process.stdout.isTTY;
   for (const [verdict, [label, color]] of Object.entries(labels)) {
     const group = failures.filter((t) => t.verdict === verdict);
     if (!group.length) continue;
-    lines.push(
-      markdown
-        ? "**" + label + " (" + group.length + ")**"
-        : styleText(color, label + "  " + group.length),
-    );
-    for (const t of group) {
-      const id = t.file + " › " + t.name;
-      const detail = t.reason ? " (" + t.reason + ")" : "";
-      lines.push((markdown ? "- " + code(id) : "  " + clean(id)) + detail);
-      if (!markdown && t.error) lines.push("    " + clean(t.error).slice(0, 140));
+    const title = label + "  " + group.length;
+    if (!quiet || markdown) lines.push("");
+    if (markdown) lines.push("**" + label + " (" + group.length + ")**");
+    else lines.push(colored ? styleText(color, title) : title);
+    if (quiet && !markdown) continue;
+    for (const test of group) {
+      const file = test.line ? test.file + ":" + test.line : test.file;
+      const at = test.failureLine ? file + " (failure at line " + test.failureLine + ")" : file;
+      const note = changeNote(test, verbose && !markdown);
+      if (markdown) {
+        const fields = [at + " › " + test.name, note, test.reason].filter(Boolean);
+        lines.push("- " + fields.map(code).join(" · "));
+      } else {
+        const name = clean(test.name);
+        const location = clean(at);
+        if (name.length + location.length + 7 > width) lines.push("  " + name, "    " + location);
+        else lines.push("  " + name + "  ·  " + location);
+        if (note) lines.push("    " + clean(note));
+        lines.push(...terminalDetails(test, { verbose, width: Math.max(24, width) }));
+      }
     }
-    lines.push("");
   }
+  if (report.changeWarning && !markdown) lines.push("", "  ! " + clean(report.changeWarning));
   if (problems.length) {
+    lines.push("");
     if (markdown) lines.push("Analysis incomplete. See the local log for details.");
     else lines.push(...problems.map((message) => "  ! " + clean(message)));
   }
