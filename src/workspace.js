@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 function pnpmPatterns(text) {
   // Read only the top-level packages list. Reject other YAML expressions rather
@@ -64,4 +64,29 @@ export function workspaces(root) {
     members.push({ path: dirname(file), name });
   }
   return members.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export function selectWorkspace(selector) {
+  const cwd = process.cwd();
+  let root = cwd;
+  while (!existsSync(join(root, ".git"))) {
+    if (root === dirname(root)) {
+      if (selector === undefined) return;
+      throw new Error("--workspace requires a Git working tree.");
+    }
+    root = dirname(root);
+  }
+  if (selector === undefined && (root === cwd || !existsSync(join(cwd, "package.json")))) return;
+  const members = workspaces(root) ?? [];
+  const path = selector === undefined
+    ? relative(root, cwd)
+    : selector.replace(/^\.\//, "").replace(/\/+$/, "");
+  const matches = members.filter((pkg) =>
+    pkg.path === path || (selector !== undefined && pkg.name === selector),
+  );
+  if (!matches.length && selector === undefined) return;
+  if (!matches.length) throw new Error("Unknown workspace: " + selector);
+  if (matches.length > 1) throw new Error("Ambiguous workspace: " + selector + ". Use its path.");
+  const [member] = matches;
+  return { ...member, cwd: relative(cwd, join(root, member.path)) || "." };
 }

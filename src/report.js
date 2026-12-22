@@ -91,7 +91,7 @@ function errorLines(message, verbose, width) {
   return preview;
 }
 
-function terminalDetails(test, { verbose, width }) {
+function terminalDetails(test, { verbose, width, cwd }) {
   const lines = [];
   if (test.reason) lines.push(clean(test.reason));
   const attempts = [];
@@ -125,10 +125,11 @@ function terminalDetails(test, { verbose, width }) {
   }
   if (test.reproduce?.length) {
     // Replacing control characters would silently change the command being copied.
-    if (test.reproduce.some((arg) => /\p{Cc}/u.test(arg))) {
+    if ([cwd, ...test.reproduce].some((arg) => /\p{Cc}/u.test(arg))) {
       lines.push("See --json for exact rerun arguments (contains control characters).");
     } else {
-      const command = test.reproduce.map(quote).join(" ");
+      let command = test.reproduce.map(quote).join(" ");
+      if (cwd && cwd !== ".") command = "(cd " + quote("./" + cwd) + " && " + command + ")";
       if (command.length + 11 > width) lines.push("Rerun", command);
       else lines.push("Rerun  " + command);
     }
@@ -146,6 +147,10 @@ function headingLines(report, markdown, { quiet, verbose }) {
   const time = report.durationMs == null ? "" : " · " + elapsed(report.durationMs);
   const lines = [(markdown ? "### " : "") + "WasItMe · " + heading + time];
   const format = markdown ? code : clean;
+  if (report.workspace) {
+    const { name, path } = report.workspace;
+    lines.push("Workspace  " + format(name ? name + " · " + path : path));
+  }
   if (report.verification) {
     const skipped = total - report.verification.length;
     lines.push("Fix verification · exit " + report.exitCode + (skipped ? " · skipped " + skipped : ""));
@@ -201,7 +206,9 @@ export function render(report, markdown = false, options = {}) {
         if (name.length + location.length + 7 > width) lines.push("  " + name, "    " + location);
         else lines.push("  " + name + "  ·  " + location);
         if (note) lines.push("    " + clean(note));
-        lines.push(...terminalDetails(test, { verbose, width: Math.max(24, width) }));
+        lines.push(...terminalDetails(test, {
+          verbose, width: Math.max(24, width), cwd: report.workspace?.cwd,
+        }));
       }
     }
   }

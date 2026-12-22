@@ -11,7 +11,7 @@ function runnerError(diagnosticCode, message) {
 
 const runners = { vitest, jest };
 
-export function selectRunner(command, requested) {
+export function selectRunner(command, requested, cwd = process.cwd()) {
   const [program] = command;
   if (requested !== undefined && !Object.hasOwn(runners, requested)) {
     throw runnerError("usage", "--runner expects vitest or jest.");
@@ -27,8 +27,9 @@ export function selectRunner(command, requested) {
   }
   if (requested) return runners[requested];
   // Only infer an unambiguous script. Wrappers can specify --runner explicitly.
-  if (program && existsSync("package.json")) {
-    const script = JSON.parse(readFileSync("package.json", "utf8")).scripts?.test;
+  const manifest = join(cwd, "package.json");
+  if (program && existsSync(manifest)) {
+    const script = JSON.parse(readFileSync(manifest, "utf8")).scripts?.test;
     if (/^\s*jest(?:\s|$)/.test(script)) return jest;
   }
   return vitest;
@@ -133,7 +134,8 @@ async function waitForRunner(child, timeoutSeconds) {
   }
 }
 
-export async function run(command, cwd, output, files = [], timeoutSeconds, runner = selectRunner(command)) {
+export async function run(command, cwd, output, files = [], timeoutSeconds, runner) {
+  runner ??= selectRunner(command, undefined, cwd);
   const [program, ...args] = invocation(runner, command, files, output);
   const direct = program === runner.id;
   if (direct) args.unshift(findRunner(cwd, runner));

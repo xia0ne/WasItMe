@@ -16,6 +16,9 @@ export function workspaceFixture(manager, runner = "vitest", verify = false) {
     mkdirSync(web);
     mkdirSync(join(cwd, "node_modules"));
     symlinkSync(join(import.meta.dirname, "../node_modules", runner), join(cwd, "node_modules", runner));
+    mkdirSync(join(cwd, "node_modules/.bin"));
+    const bin = runner === "jest" ? "../jest/bin/jest.js" : "../vitest/vitest.mjs";
+    symlinkSync(bin, join(cwd, "node_modules/.bin", runner));
     const modules = join(pnpm ? web : cwd, "node_modules/@shop");
     mkdirSync(modules, { recursive: true });
     symlinkSync(pnpm ? "../../../core" : "../../packages/core", join(modules, "core"));

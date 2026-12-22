@@ -9,6 +9,15 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "runner": { "enum": ["vitest", "jest"] },
+    "workspace": {
+      "type": "object",
+      "required": ["path", "cwd"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string", "description": "Package directory relative to the Git root." },
+        "cwd": { "type": "string", "description": "Run reproduce here, relative to the invocation directory." }
+      }
+    },
     "exitCode": { "enum": [0, 1, 2] },
     "failOn": {
       "oneOf": [

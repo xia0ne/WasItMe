@@ -11,7 +11,7 @@ import {
   rmSync,
   unlinkSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve as absolute } from "node:path";
 import { dependencies } from "./dependencies.js";
 
 function git(...args) {
@@ -44,8 +44,9 @@ export function baselineInfo(ref) {
   throw new Error("No default Git baseline found. Provide --base <ref>.");
 }
 
-function diff(...args) {
+function diff(cwd, ...args) {
   return git(
+    "-C", cwd,
     "--no-optional-locks",
     "--literal-pathspecs",
     "diff",
@@ -58,8 +59,8 @@ function diff(...args) {
   );
 }
 
-function changedLines(sha, paths) {
-  const patch = diff("--unified=0", "--inter-hunk-context=0", sha, "--", ...paths);
+function changedLines(cwd, sha, paths) {
+  const patch = diff(cwd, "--unified=0", "--inter-hunk-context=0", sha, "--", ...paths);
   const lines = [];
   for (const match of patch.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
     const start = Number(match[1]);
@@ -69,19 +70,19 @@ function changedLines(sha, paths) {
   return lines;
 }
 
-export function testChanges(sha, failures) {
+export function testChanges(sha, failures, cwd = process.cwd()) {
   const root = realpathSync(git("rev-parse", "--show-toplevel"));
   const files = new Set();
   for (const { file } of failures) {
-    const path = relative(root, file);
+    const path = relative(root, absolute(cwd, file));
     if (path !== ".." && !path.startsWith("../")) files.add(file);
   }
   const changes = new Map();
   if (!files.size) return changes;
 
   // Pathspecs would hide rename sources. Ask for names only, then diff the selected files.
-  const names = diff("--name-status", "-z", sha, "--").split("\0");
-  const local = (path) => relative(process.cwd(), join(root, path));
+  const names = diff(cwd, "--name-status", "-z", sha, "--").split("\0");
+  const local = (path) => relative(cwd, join(root, path));
   for (let i = 0; names[i]; ) {
     const status = names[i++][0];
     const previousFile = status === "R" ? local(names[i++]) : undefined;
@@ -93,23 +94,23 @@ export function testChanges(sha, failures) {
       changes.set(file, {
         status: "renamed",
         previousFile,
-        changedLines: changedLines(sha, [previousFile, file]),
+        changedLines: changedLines(cwd, sha, [previousFile, file]),
       });
     } else {
       changes.set(file, {
         status: status === "A" ? "added" : "modified",
-        changedLines: changedLines(sha, [file]),
+        changedLines: changedLines(cwd, sha, [file]),
       });
     }
   }
 
   // Untracked files never appear in git diff, even though Vitest can collect them.
   if (!files.size) return changes;
-  const other = git("--literal-pathspecs", "ls-files", "--others", "-z", "--", ...files);
+  const other = git("-C", cwd, "--literal-pathspecs", "ls-files", "--others", "-z", "--", ...files);
   const untracked = new Set(other.split("\0"));
   for (const file of files) {
     if (untracked.has(file)) {
-      const text = readFileSync(file, "utf8");
+      const text = readFileSync(absolute(cwd, file), "utf8");
       const count = text ? text.replace(/\n$/, "").split("\n").length : 0;
       changes.set(file, { status: "added", changedLines: count ? [[1, count]] : [] });
     } else {
@@ -120,7 +121,7 @@ export function testChanges(sha, failures) {
 }
 
 // Runners can collect in-source tests. Only overlay standalone test files.
-export function applyTestFile(dir, file, runner) {
+export function applyTestFile(dir, file, runner, cwd = process.cwd()) {
   const parts = file.split("/");
   const jestTest = runner === "jest" && parts.includes("__tests__");
   if (
@@ -130,7 +131,7 @@ export function applyTestFile(dir, file, runner) {
   ) {
     throw new Error("Expected a local standalone test file: " + file);
   }
-  let source = process.cwd();
+  let source = cwd;
   let target = dir;
   const name = parts.pop();
   for (const part of parts) {
@@ -174,9 +175,9 @@ function cloneBaseline(root, checkout, sha) {
   execFileSync("git", ["-C", checkout, "checkout", "--quiet", "--detach", sha], options);
 }
 
-export async function withCheckout(sha, checkout, callback) {
+export async function withCheckout(sha, checkout, callback, source = process.cwd()) {
   const root = realpathSync(git("rev-parse", "--show-toplevel"));
-  const subdir = relative(root, process.cwd());
+  const subdir = relative(root, source);
   if (subdir === ".." || subdir.startsWith("../"))
     throw new Error("Working directory outside the Git root.");
   const registered = canRegisterWorktree();
@@ -188,7 +189,7 @@ export async function withCheckout(sha, checkout, callback) {
     const cwd = join(checkout, subdir);
     if (!existsSync(cwd) || realpathSync(cwd) !== cwd)
       throw new Error("Package directory missing or linked on baseline.");
-    dependencies(root, checkout, process.cwd());
+    dependencies(root, checkout, source);
     return await callback(cwd);
   } finally {
     if (registered) git("worktree", "remove", "--force", checkout);

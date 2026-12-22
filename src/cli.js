@@ -9,6 +9,7 @@ const help =
   "WasItMe · Check Vitest or Jest failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n\n" +
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
+  "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --verify-fix        Verify every current test against the Git baseline\n" +
@@ -50,6 +51,7 @@ function parseOptions(args) {
       help: { type: "boolean", short: "h" },
       base: { type: "string" },
       runner: { type: "string" },
+      workspace: { type: "string", multiple: true },
       "apply-tests-to-base": { type: "boolean" },
       "verify-fix": { type: "boolean" },
       retries: { type: "string", default: "1" },
@@ -71,6 +73,9 @@ function parseOptions(args) {
   }
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
+  if (values.workspace && (values.workspace.length !== 1 || !values.workspace[0].trim())) {
+    throw new Error("Specify one package name or path with --workspace.");
+  }
   if (values["verify-fix"] && (values.only !== undefined || values["fail-on"] !== undefined)) {
     throw new Error("--verify-fix cannot be combined with --only or --fail-on.");
   }
@@ -125,6 +130,7 @@ export async function main(argv) {
       {
         base: values.base,
         runner: values.runner,
+        workspace: values.workspace?.[0],
         applyTestsToBase: values["apply-tests-to-base"],
         verifyFix: values["verify-fix"],
         retries: Number(values.retries),

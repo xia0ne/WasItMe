@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { applyTestFile, baselineInfo, testChanges, withCheckout } from "./git.js";
 import { reproduce, run, selectRunner } from "./run.js";
+import { selectWorkspace } from "./workspace.js";
 
 const key = (test) => JSON.stringify([test.file, test.name]);
 const files = (failures) => [...new Set(failures.map((t) => t.file))];
@@ -109,10 +110,10 @@ function verification(test) {
   return result;
 }
 
-function annotateChanges(report, tests) {
+function annotateChanges(report, tests, cwd) {
   let changes;
   try {
-    changes = testChanges(report.base, tests);
+    changes = testChanges(report.base, tests, cwd);
   } catch (error) {
     // Git metadata is optional. The comparison still uses the original file and test name.
     report.changeWarning = "Test file changes unavailable: " + error.message;
@@ -129,11 +130,11 @@ function annotateChanges(report, tests) {
   }
 }
 
-function applyTests(dir, pending, report) {
+function applyTests(dir, pending, report, cwd) {
   const applied = new Set();
   for (const file of files(pending)) {
     try {
-      applyTestFile(dir, file, report.runner);
+      applyTestFile(dir, file, report.runner, cwd);
       applied.add(file);
     } catch (error) {
       report.diagnostics.push({
@@ -171,13 +172,12 @@ export function emptyReport() {
 
 export async function analyze(command, options, tmp, log) {
   const started = performance.now();
-  const cwd = process.cwd();
   const { retries, baseRetries = 0, verifyFix } = options;
   const report = emptyReport();
   if (options.applyTestsToBase || verifyFix) report.appliedTests = [];
   let selected = [];
   let runner;
-  let operation = "initial";
+  let operation = "workspace";
   async function collect(dir, stage, targets = []) {
     const start = performance.now();
     const previous = operation;
@@ -196,7 +196,11 @@ export async function analyze(command, options, tmp, log) {
   }
 
   try {
-    runner = selectRunner(command, options.runner);
+    const workspace = selectWorkspace(options.workspace);
+    if (workspace) report.workspace = workspace;
+    const cwd = join(process.cwd(), workspace?.cwd ?? ".");
+    operation = "initial";
+    runner = selectRunner(command, options.runner, cwd);
     report.runner = runner.id;
     log("Running tests…");
     const first = await collect(cwd, "initial");
@@ -235,12 +239,12 @@ export async function analyze(command, options, tmp, log) {
     report.base = base.sha;
     report.baseRef = base.ref;
     report.baseMode = options.base ? "exact" : "merge-base";
-    annotateChanges(report, selected);
+    annotateChanges(report, selected, cwd);
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
     await withCheckout(report.base, join(tmp, "base"), async (dir) => {
       pending = report.appliedTests
-        ? applyTests(dir, pending, report)
+        ? applyTests(dir, pending, report, cwd)
         : pending.filter((test) => onBaseline(dir, test));
       for (let i = 0; i <= baseRetries && pending.length; i++) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
@@ -252,9 +256,9 @@ export async function analyze(command, options, tmp, log) {
       }
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
-    });
+    }, cwd);
   } catch (error) {
-    const gitOperation = operation === "base-resolution" || operation === "checkout";
+    const gitOperation = ["workspace", "base-resolution", "checkout"].includes(operation);
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");
     report.diagnostics.push({ code, stage: operation, message: error.message });
     for (const test of selected) {

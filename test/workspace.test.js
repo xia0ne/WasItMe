@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { cli } from "../scripts/fixture.js";
 import { workspaceFixture } from "../scripts/workspace-fixture.js";
 import { withCheckout } from "../src/git.js";
+import { render } from "../src/report.js";
 
 function run(cwd, ...args) {
   const result = spawnSync(process.execPath, [cli, "--json", "--quiet", "--base=HEAD", ...args], {
@@ -26,12 +27,70 @@ for (const [manager, runner] of [["npm", "vitest"], ["pnpm", "jest"]]) {
     const edits = repo.git("diff");
     const report = run(repo.web, "--runner", runner, "--base-retries=1");
     assert.equal(report.exitCode, 1, JSON.stringify(report));
+    assert.deepEqual(report.workspace, { name: "@shop/web", path: "packages/web", cwd: "." });
     assert.equal(report.failures[0].verdict, "branch-only");
     assert.deepEqual(report.failures[0].runs.base.map((run) => run.status), ["passed", "passed"]);
     assert.equal(repo.git("diff"), edits);
     assert.equal(repo.git("worktree", "list", "--porcelain"), before);
   });
 }
+
+test("--workspace selects a scoped package and keeps reports relative to the caller", (t) => {
+  const repo = workspaceFixture("npm", "jest");
+  t.after(repo.cleanup);
+  repo.write("packages/core/unrelated.test.js", "throw Error('outside selected package');");
+  const report = run(repo.cwd, "--workspace", "@shop/web", "--report=check.md", "--", "npm", "test");
+  assert.equal(report.exitCode, 1, JSON.stringify(report));
+  assert.equal(report.runner, "jest");
+  assert.deepEqual(report.workspace, { name: "@shop/web", path: "packages/web", cwd: "packages/web" });
+  assert.equal(report.total, 1);
+  assert.equal(report.failures[0].file, "cart.test.js");
+  assert.equal(report.failures[0].verdict, "branch-only");
+  const markdown = readFileSync(join(repo.cwd, "check.md"), "utf8");
+  assert.match(markdown, /@shop\/web · packages\/web/);
+  const command = render(report, false, { width: 500 }).split("Rerun  ")[1];
+  assert.match(command, /^\(cd \.\/packages\/web && npm test/);
+  const rerun = spawnSync("sh", ["-c", command], { cwd: repo.cwd, encoding: "utf8", timeout: 20000 });
+  assert.equal(rerun.status, 1, rerun.stderr);
+  assert.match(rerun.stderr, /cart total/);
+  assert.doesNotMatch(rerun.stderr, /outside selected package/);
+});
+
+test("workspace paths select the right source for new regression tests and Git metadata", (t) => {
+  const repo = workspaceFixture("pnpm", "vitest", true);
+  t.after(repo.cleanup);
+  repo.write("pnpm-workspace.yaml", "packages: ['packages/*', '!packages/excluded']\n");
+  repo.git("add", "pnpm-workspace.yaml");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Inline package list");
+  mkdirSync(join(repo.cwd, "packages/excluded"));
+  repo.write("packages/excluded/package.json", JSON.stringify({ name: "@shop/web" }));
+  const report = run(repo.core, "--workspace=./packages/web/", "--verify-fix");
+  assert.equal(report.exitCode, 0, JSON.stringify(report));
+  assert.equal(report.workspace.cwd, "../web");
+  assert.deepEqual(report.appliedTests, ["cart.test.js"]);
+  assert.equal(report.verification[0].verdict, "verified-fix");
+  assert.equal(report.verification[0].fileChange, "added");
+  assert.deepEqual(report.verification[0].changedLines, [3]);
+});
+
+test("ambiguous, excluded, missing or repeated workspace selectors never launch the runner", (t) => {
+  const repo = workspaceFixture("npm");
+  t.after(repo.cleanup);
+  repo.write("package.json", JSON.stringify({ workspaces: { packages: ["packages/*", "!packages/hidden"] } }));
+  for (const path of ["extra", "hidden"]) {
+    mkdirSync(join(repo.cwd, "packages", path));
+    repo.write("packages/" + path + "/package.json", JSON.stringify({ name: "@shop/web" }));
+  }
+  for (const selector of ["@shop/web", "packages/hidden", "../web", "unknown"]) {
+    const report = run(repo.cwd, "--workspace=" + selector);
+    assert.equal(report.exitCode, 2);
+    assert.deepEqual(report.stages, []);
+    assert.equal(report.diagnostics[0].code, "workspace");
+    assert.match(report.problems[0], selector === "@shop/web" ? /Ambiguous/ : /Unknown/);
+  }
+  const repeated = run(repo.cwd, "--workspace=packages/extra", "--workspace=packages/web");
+  assert.equal(repeated.diagnostics[0].code, "usage");
+});
 
 test("external peer imports and absolute workspace links resolve inside the checkout", async (t) => {
   const repo = workspaceFixture("npm");
