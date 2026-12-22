@@ -274,3 +274,54 @@ test("rejects invalid baseline retry counts before starting Vitest", () => {
     assert.match(result.stderr, /--base-retries must be/);
   }
 });
+
+test("a broken suite and duplicate names leave unique failures comparable", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("bad.test.js", "throw Error('bad setup');");
+  repo.write(
+    "math.test.js",
+    green.replace("expect(4)", "expect(5)") +
+      "test('same', () => { throw Error('a'); }); test('same', () => { throw Error('b'); });",
+  );
+  const result = run(repo);
+  assert.equal(result.status, 2, result.stdout);
+  const { failures, problems } = JSON.parse(result.stdout);
+  assert.match(problems.join(" "), /bad setup/);
+  assert.match(problems.join(" "), /Duplicate test name/);
+  assert.equal(failures.find((f) => f.name === "total").verdict, "branch-only");
+  const duplicates = failures.filter((f) => f.name === "same");
+  assert.equal(duplicates.length, 2);
+  for (const failure of duplicates) {
+    assert.equal(failure.verdict, "unknown");
+    assert.equal(failure.reasonCode, "duplicate-name");
+    assert.deepEqual(failure.retries, []);
+  }
+});
+
+test("suite failures during retries and baseline checks only block the affected files", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("base.test.js", "throw Error('broken base');");
+  repo.git("add", "base.test.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Broken suite on baseline");
+  const red = green.replace("expect(4)", "expect(5)");
+  repo.write("math.test.js", red);
+  repo.write("base.test.js", red);
+  repo.write(
+    "retry.test.js",
+    red +
+      "import fs from 'node:fs'; if (fs.existsSync('flag')) throw Error('broken retry');" +
+      "fs.writeFileSync('flag', '');",
+  );
+  const result = run(repo, "--base", "HEAD", "--base-retries", "1");
+  assert.equal(result.status, 2, result.stdout);
+  const { failures, problems } = JSON.parse(result.stdout);
+  assert.match(problems.join(" "), /retry-1: .*broken retry/);
+  assert.match(problems.join(" "), /baseline: .*broken base/);
+  const byFile = Object.fromEntries(failures.map((f) => [f.file, f]));
+  assert.equal(byFile["math.test.js"].verdict, "branch-only");
+  assert.equal(byFile["math.test.js"].runs.base.length, 2);
+  assert.equal(byFile["retry.test.js"].reasonCode, "suite-error");
+  assert.equal(byFile["base.test.js"].reasonCode, "suite-error");
+});

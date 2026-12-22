@@ -28,6 +28,23 @@ function inconclusive(test, code, reason) {
   test.reason = reason;
 }
 
+function comparable(selected, result, stage, record) {
+  const matches = index(result.tests);
+  return selected.filter((test) => {
+    const match = matches.get(key(test));
+    if (result.globalProblem) {
+      inconclusive(test, "run-error", "Incomplete run during " + stage);
+    } else if (result.blockedFiles.has(test.file)) {
+      inconclusive(test, "suite-error", "Suite error during " + stage);
+    } else if (match === null) {
+      inconclusive(test, "duplicate-name", "Duplicate test name during " + stage);
+    } else {
+      return record ? record(test, match) : true;
+    }
+    return false;
+  });
+}
+
 function checkRetry(test, match) {
   const retry = attempt(match);
   test.runs.current.push(retry);
@@ -103,14 +120,13 @@ export async function analyze(command, options, tmp, log) {
         baseStatus: null,
         runs: { current: [attempt(t)], base: [] },
       }));
-    if (!report.failures.length || first.problems.length) return report;
-    let pending = report.failures;
+    if (!report.failures.length) return report;
+    let pending = comparable(report.failures, first, "initial");
     for (let i = 1; i <= retries && pending.length; i++) {
       log("Retry " + i + ": " + pending.length + " failing test(s)…");
-      const retry = await collect(cwd, "retry-" + i, pending);
-      if (retry.problems.length) return report;
-      const matches = index(retry.tests);
-      pending = pending.filter((test) => checkRetry(test, matches.get(key(test))));
+      const stage = "retry-" + i;
+      const retry = await collect(cwd, stage, pending);
+      pending = comparable(pending, retry, stage, checkRetry);
     }
     if (!pending.length) return report;
 
@@ -125,16 +141,20 @@ export async function analyze(command, options, tmp, log) {
       });
       for (let i = 0; i <= baseRetries && pending.length; i++) {
         if (i) log("Baseline retry " + i + ": " + pending.length + " test(s)…");
-        const result = await collect(dir, i ? "baseline-" + i : "baseline", pending);
-        if (result.problems.length) return;
-        const matches = index(result.tests);
-        pending = pending.filter((test) => recordBaseline(test, matches.get(key(test))));
+        const stage = i ? "baseline-" + i : "baseline";
+        const result = await collect(dir, stage, pending);
+        pending = comparable(pending, result, stage, recordBaseline);
       }
       // A later run can invalidate an apparent pass or matching failure.
       for (const test of pending) checkBaseline(test);
     });
   } catch (error) {
     report.problems.push(error.message);
+    for (const test of report.failures) {
+      if (test.verdict === "unknown" && !test.reasonCode) {
+        inconclusive(test, "comparison-error", "Comparison interrupted");
+      }
+    }
   }
   return report;
 }
