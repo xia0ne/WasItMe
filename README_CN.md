@@ -24,7 +24,7 @@
 
 ## 快速开始
 
-需要 macOS 或 Linux、Node.js 22.12+ 和 Git。当前预览版从源码运行。
+需要 macOS 或 Linux、Node.js 22.12+ 和 Git。私有版支持从源码运行或从本地安装包安装。[版本记录](CHANGELOG.md)
 
 **先试试演示**
 
@@ -78,6 +78,30 @@ WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次�
 如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
+
+### 安装私有版本
+
+在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
+
+```bash
+npm install --global --offline ./wasitme-1.0.0.tgz
+wasitme --version
+```
+
+交付前可在源码目录依次执行 `npm ci`、`npm test` 和 `npm run test:package`。最后一条命令会在临时目录中打包并安装 CLI，用 Vitest、Jest、npm 和 pnpm 检查单包与跨包场景。
+
+### 诊断项目环境
+
+在目标项目运行 `wasitme doctor`，或用 `wasitme doctor --workspace @shop/web --runner jest --base HEAD --json` 指定子包、框架和基线。命令会检查运行环境、Git 根目录、项目配置、基线引用、运行目录、已安装的测试框架入口和声明的本地依赖链接。检查过程只读，省去启动测试和创建临时检出的步骤。实际对照时还会比较两边的包清单和锁文件。
+
+全部检查通过时退出码为 0，任一检查失败时为 2。诊断 JSON 包含 `version`、`exitCode` 和 `checks`，每项记录 `name`、`ok`、`message`。测试报告使用独立的版本化协议。
+
+| 失败项 | 排查方法 |
+| --- | --- |
+| `configuration` | 修改 `wasitme.config.json` 中提示的选项，或用 `--no-config` 跳过项目配置。 |
+| `baseline` | 拉取目标分支历史，再用 `--base` 指定基线。排查未提交的改动时可用 `--base HEAD`。 |
+| `runner` | 核对框架选择并安装目标项目的测试依赖。 |
+| `dependencies` | 检查报错中指定的包和已安装的工作区链接。 |
 
 ## npm 和 pnpm 工作区
 
@@ -159,7 +183,7 @@ JSON 的 `appliedTests` 列出已复制的路径。验证修复时查看 `verifi
 
 ## 项目默认配置
 
-在 Git 根目录创建 `wasitme.config.json`。以下六个字段均为可选项，进入子包运行时也会生效。
+在 Git 根目录创建 `wasitme.config.json`。以下六项配置均为可选项，进入子包运行时也会生效。需要编辑器补全时，可额外用 `$schema` 指向[配置 Schema](docs/config.schema.json)。例如在项目内安装 CLI 后可添加 `"$schema": "./node_modules/wasitme/docs/config.schema.json"`。
 
 ```json
 {

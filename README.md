@@ -24,7 +24,7 @@
 
 ## Quick Start
 
-Requires Node.js 22.12+ and Git on macOS or Linux. This preview runs from source.
+Requires Node.js 22.12+ and Git on macOS or Linux. Use the private CLI from a checkout or a local tarball. [Release notes](CHANGELOG.md)
 
 **Try the demo**
 
@@ -78,6 +78,30 @@ From the project you want to check, run `node /path/to/WasItMe/bin/wasitme.js`. 
 Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
+
+### Install a private build
+
+Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
+
+```bash
+npm install --global --offline ./wasitme-1.0.0.tgz
+wasitme --version
+```
+
+To check a build before sharing it, run `npm ci`, `npm test` and `npm run test:package` in the source checkout. The last command packs and installs the CLI in a temporary directory, then runs single-package and cross-workspace comparisons with Vitest, Jest, npm and pnpm.
+
+### Diagnose a project
+
+Run `wasitme doctor` from the target project, or `wasitme doctor --workspace @shop/web --runner jest --base HEAD --json` for a specific comparison. It checks the platform, Git root, configuration, baseline ref, selected directory, installed runner entry point and declared local dependency links. It reads the current project without starting tests or creating a checkout. The actual comparison checks manifests and lockfiles against the baseline.
+
+Doctor returns 0 when every check passes and 2 on a failed check. Its JSON contains `version`, `exitCode` and `checks` with `name`, `ok` and `message`. Test reports have their own versioned schema.
+
+| Failed check | Next step |
+| --- | --- |
+| `configuration` | Correct the named option in `wasitme.config.json` or try `--no-config`. |
+| `baseline` | Fetch the target history, then check the exact ref with `--base`. For local edits use `--base HEAD`. |
+| `runner` | Check the runner selection and install the project's test dependencies. |
+| `dependencies` | Check installed workspace links and the package named in the diagnostic. |
 
 ## npm and pnpm workspaces
 
@@ -159,7 +183,7 @@ JSON lists copied paths in `appliedTests`. For verification, read `verification`
 
 ## Project defaults
 
-Create `wasitme.config.json` at the Git root. All six fields are optional and apply to subpackages too.
+Create `wasitme.config.json` at the Git root. All six settings are optional and apply to subpackages too. For editor completion, set the optional `$schema` field to the path of the [configuration schema](docs/config.schema.json), for example `"$schema": "./node_modules/wasitme/docs/config.schema.json"` for a project-local install.
 
 ```json
 {
