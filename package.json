@@ -23,7 +23,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "bench": "node scripts/bench.js"
   },
   "devDependencies": {
     "jest": "30.5.2",
