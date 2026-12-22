@@ -1,0 +1,27 @@
+{
+  "name": "wasitme",
+  "version": "0.1.0",
+  "description": "Reproduce Vitest failures on your branch and its Git baseline before blaming a change.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "wasitme": "./bin/wasitme.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs/demo.svg",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.js"
+  },
+  "devDependencies": {
+    "vitest": "4.1.12"
+  }
+}

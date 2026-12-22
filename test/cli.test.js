@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { cli, fixture } from "../scripts/fixture.js";
+
+const green = "import { test, expect } from 'vitest'; test('total', () => expect(4).toBe(4));";
+function run(repo, ...args) {
+  return spawnSync(process.execPath, [cli, "--json", ...args], {
+    cwd: repo.cwd,
+    encoding: "utf8",
+    timeout: 45000,
+  });
+}
+
+test("a green npm test run does not need a valid base", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  const result = run(repo, "--base", "missing", "--", "npm", "test");
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.total, 1);
+  assert.deepEqual(report.failures, []);
+});
+
+test("checks the same failing tests without disturbing uncommitted edits or leaving a checkout", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  const edits = repo.git("diff");
+  const before = repo.git("worktree", "list", "--porcelain");
+  const result = run(repo);
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.base, repo.git("rev-parse", "main"));
+  assert.equal(report.failures[0].verdict, "branch-only");
+  assert.equal(repo.git("diff"), edits);
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+});
+
+test("reports matching failures, a retry pass and changed errors without overstating evidence", (t) => {
+  const old = green + "\ntest('tax', () => expect(2).toBe(3));";
+  const repo = fixture(old.replace("expect(4)", "expect(6)"));
+  t.after(repo.cleanup);
+  repo.write(
+    "math.test.js",
+    old.replace("expect(4)", "expect(5)") +
+      "\nimport fs from 'node:fs'; test('race', () => { if (!fs.existsSync('flag')) { fs.writeFileSync('flag', ''); throw Error('once'); } });" +
+      "\ntest('brand new', () => expect(true).toBe(false));",
+  );
+  const result = run(repo, "--retries", "2", "--", "vitest", "run");
+  assert.equal(result.status, 2, result.stderr + result.stdout);
+  const report = JSON.parse(result.stdout);
+  const byName = Object.fromEntries(report.failures.map((f) => [f.name, f]));
+  assert.equal(byName.tax.verdict, "also-on-base");
+  assert.equal(byName.total.verdict, "unknown");
+  assert.equal(byName.total.reason, "Different failure on baseline");
+  assert.equal(byName.race.verdict, "retry-passed");
+  assert.deepEqual(byName.race.retries, ["passed"]);
+  assert.equal(byName["brand new"].baseStatus, "missing");
+});
+
+test("marks a dependency mismatch incomplete and releases the failed comparison", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  const before = repo.git("worktree", "list", "--porcelain");
+  repo.write("package-lock.json", "{}");
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  const result = run(repo);
+  assert.equal(result.status, 2);
+  const report = JSON.parse(result.stdout);
+  assert.match(report.problems.join(" "), /package-lock.json differs/);
+  assert.equal(report.failures[0].verdict, "unknown");
+  assert.equal(repo.git("worktree", "list", "--porcelain"), before);
+});
+
+test("a test file that fails during import is not a clean run", (t) => {
+  const repo = fixture("throw Error('bad setup');");
+  t.after(repo.cleanup);
+  const result = run(repo);
+  assert.equal(result.status, 2);
+  assert.match(JSON.parse(result.stdout).problems.join(" "), /bad setup/);
+});
+
+test("a comparison that did not launch still gives machine-readable diagnostics", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  const result = run(repo, "--", "vitest", "run", "--does-not-exist");
+  assert.equal(result.status, 2);
+  assert.match(JSON.parse(result.stdout).problems[0], /report|unknown option/i);
+});
+
+test("a new test file cannot block comparison of existing failures", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  const red = green.replace("expect(4)", "expect(5)");
+  repo.write("math.test.js", red);
+  repo.write("new.test.js", red);
+  const result = run(repo);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.problems, []);
+  assert.equal(report.failures.find((f) => f.file === "new.test.js").baseStatus, "missing");
+  assert.equal(report.failures.find((f) => f.file === "math.test.js").verdict, "branch-only");
+});
+
+test("never attributes a linked workspace failure to the baseline", (t) => {
+  const repo = fixture(
+    "import value from 'shared'; " + green.replace("expect(4)", "expect(value)"),
+  );
+  t.after(repo.cleanup);
+  repo.write("package.json", JSON.stringify({ type: "module", workspaces: ["shared"] }));
+  mkdirSync(join(repo.cwd, "shared"));
+  repo.write(
+    "shared/package.json",
+    JSON.stringify({ name: "shared", type: "module", main: "index.js" }),
+  );
+  repo.write("shared/index.js", "export default 4;");
+  repo.git("add", "package.json", "shared");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Workspace");
+  repo.write("shared/index.js", "export default 5;");
+  const modules = join(repo.cwd, "node_modules");
+  unlinkSync(modules);
+  mkdirSync(modules);
+  symlinkSync(join(import.meta.dirname, "../node_modules/vitest"), join(modules, "vitest"));
+  symlinkSync("../shared", join(modules, "shared"));
+  const result = run(repo, "--base", "HEAD");
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.failures[0]?.verdict, "unknown", result.stdout);
+  assert.match(report.problems.join(" "), /workspace/i);
+});
+
+test("uses a hoisted runner and allows unrelated package metadata edits", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  mkdirSync(join(repo.cwd, "app"));
+  repo.git("mv", "math.test.js", "app/math.test.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Move tests");
+  const pkg = JSON.parse(readFileSync(join(repo.cwd, "package.json")));
+  repo.write("package.json", JSON.stringify({ ...pkg, description: "new description" }));
+  repo.write("app/math.test.js", green.replace("expect(4)", "expect(5)"));
+  const result = run({ cwd: join(repo.cwd, "app") }, "--base", "HEAD");
+  assert.equal(JSON.parse(result.stdout).failures[0]?.verdict, "branch-only", result.stdout);
+});
+
+test("an entirely new file has no comparable baseline", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("new.test.js", green.replace("expect(4)", "expect(5)"));
+  const result = run(repo);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.failures[0].baseStatus, "missing", result.stdout);
+  assert.deepEqual(report.problems, []);
+});
+
+test("retries only the failing file when multiple files are selected", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write(
+    "control.test.js",
+    green + "\nimport fs from 'node:fs'; fs.appendFileSync('visits', 'x');",
+  );
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  const result = run(repo, "--", "vitest", "run", "math.test.js", "control.test.js");
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(readFileSync(join(repo.cwd, "visits"), "utf8"), "x");
+});
+
+test("a runner error with green assertions is still incomplete", (t) => {
+  const repo = fixture(green + "\nPromise.reject(new Error('unhandled')); ");
+  t.after(repo.cleanup);
+  const result = run(repo);
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(JSON.parse(result.stdout).problems.join(" "), /unhandled|exited|failed/i);
+});
+
+test("an incomplete Markdown report keeps diagnostics on stderr and omits runner output", (t) => {
+  const repo = fixture("throw Error('local detail');");
+  t.after(repo.cleanup);
+  const result = spawnSync(process.execPath, [cli, "--markdown"], {
+    cwd: repo.cwd,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 2);
+  assert.doesNotMatch(result.stdout, /local detail/);
+  assert.match(result.stderr, /local detail/);
+});

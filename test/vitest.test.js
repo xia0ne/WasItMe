@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseVitest } from "../src/vitest.js";
+
+const CWD = "/repo";
+
+function assertion(overrides = {}) {
+  return {
+    ancestorTitles: [],
+    fullName: "works",
+    status: "passed",
+    title: "works",
+    failureMessages: [],
+    meta: {},
+    tags: [],
+    ...overrides,
+  };
+}
+
+function suite(name, assertions = [], overrides = {}) {
+  return {
+    assertionResults: assertions,
+    startTime: 0,
+    endTime: 1,
+    status: "passed",
+    message: "",
+    name: `${CWD}/${name}`,
+    ...overrides,
+  };
+}
+
+function report(testResults, overrides = {}) {
+  return { success: true, testResults, ...overrides };
+}
+
+test("maps Vitest 4/5 results and statuses", () => {
+  const result = parseVitest(
+    report(
+      [
+        suite("tests/a.test.js", [
+          assertion({ fullName: "math adds", status: "passed" }),
+          assertion({ fullName: "math skips", status: "skipped" }),
+          assertion({ fullName: "math todo", status: "todo" }),
+          assertion({ fullName: "math pending", status: "pending" }),
+          assertion({ fullName: "math disabled", status: "disabled" }),
+        ]),
+        suite(
+          "tests/sub/b.test.js",
+          [
+            assertion({
+              fullName: "fails",
+              status: "failed",
+              failureMessages: ["Error: boom\n    at /repo/tests/sub/b.test.js:1:1"],
+              benchmarks: [],
+            }),
+          ],
+          { status: "failed" },
+        ),
+      ],
+      { success: false },
+    ),
+    CWD,
+  );
+
+  assert.deepEqual(result, {
+    tests: [
+      { file: "tests/a.test.js", name: "math adds", status: "passed", error: "" },
+      { file: "tests/a.test.js", name: "math skips", status: "skipped", error: "" },
+      { file: "tests/a.test.js", name: "math todo", status: "skipped", error: "" },
+      { file: "tests/a.test.js", name: "math pending", status: "skipped", error: "" },
+      { file: "tests/a.test.js", name: "math disabled", status: "skipped", error: "" },
+      { file: "tests/sub/b.test.js", name: "fails", status: "failed", error: "Error: boom" },
+    ],
+    problems: [],
+  });
+});
+
+test("keeps the first meaningful error and diff, stripping ANSI, stacks and cwd paths", () => {
+  const colored = [
+    "\u001b[31mAssertionError: expected 'old' to be 'new'\u001b[39m",
+    "",
+    '\u001b[32mExpected: "new"\u001b[39m',
+    '\u001b[31mReceived: "old"\u001b[39m',
+    "- old",
+    "+ new",
+    "",
+    "    at /repo/tests/a.test.js:12:5",
+    "    at file:///repo/node_modules/vitest/dist/index.js:1:1",
+  ].join("\n");
+  const result = parseVitest(
+    report(
+      [
+        suite(
+          "tests/a.test.js",
+          [
+            assertion({
+              fullName: "shows diff",
+              status: "failed",
+              failureMessages: ["", "   \n    at /repo/a.js:1:1", colored, "Error: second"],
+            }),
+            assertion({
+              fullName: "has path in message",
+              status: "failed",
+              failureMessages: [
+                "Error: boom in /repo/tests/a.test.js:3:4\n    at /repo/tests/a.test.js:3:4",
+              ],
+            }),
+          ],
+          { status: "failed" },
+        ),
+      ],
+      { success: false },
+    ),
+    CWD,
+  );
+
+  assert.equal(
+    result.tests[0].error,
+    [
+      "AssertionError: expected 'old' to be 'new'",
+      "",
+      'Expected: "new"',
+      'Received: "old"',
+      "- old",
+      "+ new",
+    ].join("\n"),
+  );
+  assert.equal(result.tests[1].error, "Error: boom in tests/a.test.js:3:4");
+  assert.deepEqual(result.problems, []);
+});
+
+test("reports suite load, beforeAll and afterAll failures as problems", () => {
+  const result = parseVitest(
+    report(
+      [
+        suite("tests/load.test.js", [], {
+          status: "failed",
+          message: "cannot load suite\n    at /repo/tests/load.test.js:1:1",
+        }),
+        suite(
+          "tests/beforeall.test.js",
+          [assertion({ fullName: "never runs", status: "skipped" })],
+          {
+            status: "failed",
+            message: "",
+          },
+        ),
+        suite("tests/afterall.test.js", [assertion({ fullName: "passes", status: "passed" })], {
+          status: "failed",
+          message: "after all exploded",
+        }),
+      ],
+      { success: false },
+    ),
+    CWD,
+  );
+
+  assert.deepEqual(
+    result.tests.map((t) => [t.file, t.name, t.status]),
+    [
+      ["tests/beforeall.test.js", "never runs", "skipped"],
+      ["tests/afterall.test.js", "passes", "passed"],
+    ],
+  );
+  assert.deepEqual(result.problems, [
+    "Suite failed: tests/load.test.js: cannot load suite",
+    "Suite failed: tests/beforeall.test.js",
+    "Suite failed: tests/afterall.test.js: after all exploded",
+  ]);
+});
+
+test("reports unhandled errors and failed runs with no failed test", () => {
+  const result = parseVitest(
+    report([suite("tests/a.test.js", [assertion({ fullName: "passes", status: "passed" })])], {
+      success: false,
+      unhandledErrors: [
+        {
+          message: "unhandled rejection boom",
+          stack: "Error: unhandled rejection boom\n    at /repo/a.js:1:1",
+        },
+        "raw failure at /repo/tests/a.test.js",
+      ],
+    }),
+    CWD,
+  );
+
+  assert.deepEqual(result.problems, [
+    "Unhandled error: Error: unhandled rejection boom",
+    "Unhandled error: raw failure at tests/a.test.js",
+  ]);
+
+  assert.deepEqual(parseVitest(report([], { success: false }), CWD), {
+    tests: [],
+    problems: ["Vitest reported failure without a failed test"],
+  });
+  assert.deepEqual(parseVitest(report([], { success: true }), CWD), { tests: [], problems: [] });
+});
+
+test("reports invalid reports and entries without throwing", () => {
+  assert.match(parseVitest(null, CWD).problems[0], /Invalid Vitest report/);
+  assert.match(parseVitest({}, CWD).problems[0], /testResults/);
+  assert.match(parseVitest({ testResults: "bad" }, CWD).problems[0], /testResults/);
+
+  const result = parseVitest(
+    report([
+      null,
+      suite("tests/a.test.js", [
+        null,
+        assertion({ fullName: "unknown status", status: "mystery" }),
+        assertion({ fullName: "valid", status: "passed" }),
+      ]),
+    ]),
+    CWD,
+  );
+  assert.deepEqual(result.tests, [
+    { file: "tests/a.test.js", name: "valid", status: "passed", error: "" },
+  ]);
+  assert.equal(result.problems.length, 3);
+});
+
+test("flags duplicate names in one file or across projects, not across files", () => {
+  const result = parseVitest(
+    report(
+      [
+        suite("tests/a.test.js", [
+          assertion({ fullName: "same name", status: "passed" }),
+          assertion({ fullName: "same name", status: "failed", failureMessages: ["Error: boom"] }),
+        ]),
+        suite("tests/b.test.js", [assertion({ fullName: "same name", status: "passed" })]),
+        suite("tests/shared.test.js", [
+          assertion({ fullName: "project shared", status: "passed" }),
+        ]),
+        suite("tests/shared.test.js", [
+          assertion({ fullName: "project shared", status: "passed" }),
+        ]),
+      ],
+      { success: false },
+    ),
+    CWD,
+  );
+
+  assert.equal(result.tests.length, 5);
+  assert.deepEqual(result.problems, [
+    "Duplicate test name in tests/a.test.js: same name",
+    "Duplicate test name in tests/shared.test.js: project shared",
+  ]);
+});
+
+test("normalizes Windows file paths and strips the cwd from messages", () => {
+  const cwd = "C:\\repo";
+  const result = parseVitest(
+    {
+      success: false,
+      testResults: [
+        {
+          assertionResults: [
+            assertion({
+              fullName: "windows",
+              status: "failed",
+              failureMessages: [
+                "Error: boom in C:\\repo\\tests\\a.test.js:2:1\n    at C:\\repo\\tests\\a.test.js:2:1",
+              ],
+            }),
+          ],
+          startTime: 0,
+          endTime: 1,
+          status: "failed",
+          message: "",
+          name: "C:\\repo\\tests\\a.test.js",
+        },
+      ],
+    },
+    cwd,
+  );
+
+  assert.deepEqual(result.tests, [
+    {
+      file: "tests/a.test.js",
+      name: "windows",
+      status: "failed",
+      error: "Error: boom in tests/a.test.js:2:1",
+    },
+  ]);
+  assert.deepEqual(result.problems, []);
+});
