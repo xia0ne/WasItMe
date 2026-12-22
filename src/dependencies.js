@@ -1,5 +1,6 @@
 import {
-  constants, cpSync, existsSync, lstatSync, readFileSync, realpathSync, symlinkSync,
+  constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
+  realpathSync, symlinkSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -48,39 +49,45 @@ function inside(root, path) {
   return rel !== ".." && !rel.startsWith("../");
 }
 
+function linkTarget(path, root, checkout, modules, destination, members) {
+  const target = realpathSync(path);
+  if (inside(modules, target)) return join(destination, relative(modules, target));
+  if (inside(root, target)) {
+    const rel = relative(root, target);
+    if (!rel.split("/").includes("node_modules") && !members.has(target) &&
+        ![...members].some((member) => inside(member, target))) {
+      throw new Error("Unrecognized local workspace link: " + relative(root, path));
+    }
+    return join(checkout, rel);
+  }
+  // A separately installed tool can live outside this repository.
+  if (target.includes("/node_modules/")) return target;
+  throw new Error("External local dependency link: " + path);
+}
+
 // Linking whole third-party directories would let their peer imports resolve
-// through the original node_modules. Clone files and rebuild the actual link graph.
+// through the original node_modules. Use directory entries to avoid statting every file.
 function copyModules(root, checkout, source, destination, members) {
-  const links = [];
   const modules = realpathSync(source);
   if (basename(modules) !== "node_modules") throw new Error("Unexpected node_modules link: " + source);
-  cpSync(modules, destination, {
-    recursive: true,
-    mode: constants.COPYFILE_FICLONE,
-    filter(path, dest) {
-      if (!lstatSync(path).isSymbolicLink()) return true;
-      const target = realpathSync(path);
-      let mapped;
-      if (inside(modules, target)) {
-        mapped = join(destination, relative(modules, target));
-      } else if (inside(root, target)) {
-        const rel = relative(root, target);
-        if (!rel.split("/").includes("node_modules") && !members.has(target) &&
-            ![...members].some((member) => inside(member, target))) {
-          throw new Error("Unrecognized local workspace link: " + relative(root, path));
-        }
-        mapped = join(checkout, rel);
-      } else if (target.includes("/node_modules/")) {
-        // A separately installed tool can live outside this repository.
-        mapped = target;
+  function copyDirectory(from, to) {
+    mkdirSync(to);
+    for (const entry of readdirSync(from, { withFileTypes: true })) {
+      const path = join(from, entry.name);
+      const dest = join(to, entry.name);
+      if (entry.isDirectory()) {
+        copyDirectory(path, dest);
+      } else if (entry.isSymbolicLink()) {
+        const mapped = linkTarget(path, root, checkout, modules, destination, members);
+        symlinkSync(relative(to, mapped) || ".", dest);
+      } else if (entry.isFile()) {
+        copyFileSync(path, dest, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
       } else {
-        throw new Error("External local dependency link: " + path);
+        throw new Error("Unsupported dependency file: " + path);
       }
-      links.push([dest, mapped]);
-      return false;
-    },
-  });
-  for (const [dest, target] of links) symlinkSync(relative(dirname(dest), target), dest);
+    }
+  }
+  copyDirectory(modules, destination);
 }
 
 export function dependencies(root, checkout, cwd) {
