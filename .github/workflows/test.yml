@@ -22,3 +22,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Prepare a cross-package regression
+        id: fixture
+        env:
+          TMPDIR: ${{ github.workspace }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { basename } from 'node:path';
+          import { workspaceFixture } from './scripts/workspace-fixture.js';
+          const repo = workspaceFixture('npm', 'vitest', true);
+          appendFileSync(process.env.GITHUB_OUTPUT, 'directory=' + basename(repo.cwd) + '\n');
+          JS
+      - name: Verify the fix with the local action
+        id: comparison
+        uses: ./
+        with:
+          working-directory: ${{ steps.fixture.outputs.directory }}
+          workspace: '@shop/web'
+          base: HEAD
+          verify-fix: 'true'
+          timings: 'true'
+      - name: Check action outputs
+        env:
+          FIXES: ${{ steps.comparison.outputs.verified-fixes }}
+          EXIT_CODE: ${{ steps.comparison.outputs.exit-code }}
+        run: |
+          test "$FIXES" = 1
+          test "$EXIT_CODE" = 0

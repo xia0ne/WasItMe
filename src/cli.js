@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
 import { projectDefaults } from "./config.js";
+import { githubReport } from "./github.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
@@ -28,6 +29,7 @@ const help =
   "  --no-color         Disable terminal colors\n" +
   "  --json             Print a machine-readable report\n" +
   "  --markdown         Print a pull request summary\n" +
+  "  --github           Emit GitHub Actions annotations, step summary and outputs\n" +
   "  --report <path>    Also save Markdown to a file\n" +
   "  -h, --help         Show help\n\n" +
   "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.\n" +
@@ -72,6 +74,7 @@ function parseOptions(args, program) {
       report: { type: "string" },
       json: { type: "boolean" },
       markdown: { type: "boolean" },
+      github: { type: "boolean" },
     },
   });
   if (values.help) {
@@ -82,6 +85,9 @@ function parseOptions(args, program) {
   values.retries ??= "1";
   values["base-retries"] ??= "0";
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
+  if (values.github && (values.json || values.markdown || values.verbose)) {
+    throw new Error("--github cannot be combined with --json, --markdown or --verbose.");
+  }
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
   if (values.workspace && (values.workspace.length !== 1 || !values.workspace[0].trim())) {
     throw new Error("Specify one package name or path with --workspace.");
@@ -123,10 +129,23 @@ function recordError(report, stage, error) {
   report.exitCode = 2;
 }
 
+export function actionInputError(error) {
+  const report = emptyReport();
+  recordError(report, "usage", error);
+  report.summary = summarize(report);
+  report.failOn = [];
+  githubReport(report);
+  return report;
+}
+
 export async function main(argv) {
   const split = argv.indexOf("--");
   const args = split < 0 ? argv : argv.slice(0, split);
   const command = split < 0 ? [] : argv.slice(split + 1);
+  const github = args.includes("--github") && !args.includes("--json");
+  if (github && (!process.env.GITHUB_OUTPUT || !process.env.GITHUB_STEP_SUMMARY)) {
+    throw new Error("--github requires GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.");
+  }
   let options;
   let report = emptyReport();
   let tmp;
@@ -150,12 +169,13 @@ export async function main(argv) {
         timeout: values.timeout && Number(values.timeout),
       },
       tmp,
-      values.quiet ? () => {} : console.error,
+      values.quiet || values.github ? () => {} : console.error,
     );
   } catch (error) {
-    if (!args.includes("--json")) throw error;
+    if (!options && github) return actionInputError(error);
+    if (!args.includes("--json") && !github) throw error;
     recordError(report, options ? "runner-error" : "usage", error);
-    console.error("WasItMe: " + error.message);
+    if (!github) console.error("WasItMe: " + error.message);
   } finally {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
@@ -178,6 +198,10 @@ export async function main(argv) {
       recordError(report, "report-write", error);
       output.exitCode = report.exitCode;
     }
+  }
+  if (github) {
+    githubReport(output, values.timings);
+    return report;
   }
   if (values.markdown) {
     for (const problem of report.problems) console.error(stripVTControlCharacters(problem));

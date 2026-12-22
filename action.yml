@@ -1,0 +1,54 @@
+name: WasItMe
+description: Compare Vitest or Jest failures against Git or verify a regression fix
+inputs:
+  working-directory:
+    description: Directory to run in, relative to the checkout
+    default: .
+  base:
+    description: Exact Git revision to compare against
+  runner:
+    description: vitest or jest
+  workspace:
+    description: Package name or path from the Git root
+  command:
+    description: Test command as a JSON array of strings, for example ["npm", "test"]
+  retries:
+    description: Current test retries from 1 to 5
+  base-retries:
+    description: Extra baseline runs from 0 to 5
+  timeout:
+    description: Per-run timeout in seconds
+  fail-on:
+    description: Comma-separated verdicts that block the step, or any
+  verify-fix:
+    description: Verify current tests against the baseline
+  apply-tests-to-base:
+    description: Overlay failing test files on baseline code
+  timings:
+    description: Include stage timings in the step summary
+  cache:
+    description: Reuse workspace dependencies on the same machine
+  no-config:
+    description: Ignore wasitme.config.json
+outputs:
+  exit-code:
+    description: WasItMe exit code (0, 1 or 2)
+  base-sha:
+    description: Resolved baseline commit, empty if unavailable or unnecessary
+  total:
+    description: Number of tests in the initial run
+  failed:
+    description: Number of initially failing tests
+  branch-only:
+    description: Failures that pass on the baseline
+  also-on-base:
+    description: Matching failures on both revisions
+  retry-passed:
+    description: Initially failing tests that pass on retry
+  inconclusive:
+    description: Initially failing tests with unknown attribution
+  verified-fixes:
+    description: Passing tests that reproduced an assertion failure on the baseline
+runs:
+  using: node24
+  main: bin/action.js
