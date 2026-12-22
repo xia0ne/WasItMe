@@ -52,7 +52,7 @@ To inspect three baseline runs and their timings, try `npm run --silent demo -- 
 
 **Use it in your project**
 
-Run `npm link` in the WasItMe checkout. Then, in a single-package Git project with Vitest or Jest installed, pick a command:
+Run `npm link` in the WasItMe checkout. Then, in a Git project with Vitest or Jest installed, pick a command:
 
 ```bash
 wasitme                                  # Compare with the branch point
@@ -78,6 +78,22 @@ From the project you want to check, run `node /path/to/WasItMe/bin/wasitme.js`. 
 Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
+
+## npm and pnpm workspaces
+
+Run `npm run demo -- --workspace @shop/web` here. The demo changes the price calculation in `@shop/core`. The unchanged test in `@shop/web` gets 7 locally and 12 on the base. Add `--verify-fix` to try a new regression test against the previous implementation.
+
+From your repository, select one package by its exact name or Git-root-relative directory, or run WasItMe from the package directory itself.
+
+```bash
+wasitme --workspace @shop/web --base HEAD
+wasitme --workspace packages/web --verify-fix --base HEAD -- vitest run cart.test.js
+wasitme --workspace @shop/web --json -- pnpm test
+```
+
+Test filters and file locations are relative to the selected package. `--report` writes relative to the invocation directory. From the root, omitting `--workspace` uses the runner's root configuration. Unknown or ambiguous selectors exit 2 before tests run.
+
+Declare packages at the Git root using `package.json` workspaces or a `packages` list in `pnpm-workspace.yaml`. Use simple directory patterns such as `packages/*`, `apps/**` and `!apps/legacy`. WasItMe matches tracked and non-ignored package manifests using Git globs. The pnpm reader supports block and single-line lists of paths. Nested workspace roots, YAML aliases and brace expansion are outside this preview.
 
 ## Reading the Results
 
@@ -175,11 +191,13 @@ Example guidance for `AGENTS.md` or `CLAUDE.md`
 
 - `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list. The demo verifies its four expected outcomes separately and can succeed with a nonzero report `exitCode`.
 - `diagnostics` contains operational issues with `code`, `stage`, `message` and optional `file` and `name`. For example, a `suite-error` can affect a single file, a `timeout` identifies the interrupted stage, and `base-resolution` indicates an unavailable ref. Each diagnostic also appears in `problems` as text. An inconclusive comparison can have a failure-level `reasonCode` with no operational issue.
-- Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments in the same directory.
+- Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments. When `workspace` is present, use `workspace.cwd` relative to the original invocation directory. `workspace.path` is relative to the Git root and `workspace.name` is the package name when available.
 
 ## Scope and Safety
 
-WasItMe shares installed `node_modules` through symlinks. It skips the baseline comparison for declared workspaces, local dependency links or mismatched dependency inputs. Lockfiles and scripts must match. Duplicate test names within a file, setup errors and missing reports can also prevent a reliable comparison.
+Single-package comparisons share installed `node_modules` via symlinks. For workspaces, WasItMe clones installed dependencies into the temporary checkout and redirects internal links to the baseline packages. This also isolates peer imports through third-party packages. Large installations can require extra time and temporary disk space. WasItMe never installs packages or builds missing outputs.
+
+Workspace membership, dependency inputs, scripts and lockfiles must match across revisions, including sibling packages. Use installed links for `workspace:` dependencies. Injected copies, `file:`, `link:` and `portal:` dependencies block the comparison. Check `diagnostics` on exit 2.
 
 Use trusted revisions. When the Git metadata directory is read-only, WasItMe checks out the requested commit in a temporary local clone that reads the original Git objects. Both checkout modes share your local environment, installed packages and any external services the tests use.
 

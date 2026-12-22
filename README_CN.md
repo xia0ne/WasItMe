@@ -52,7 +52,7 @@ Branch only  1
 
 **用在自己的项目里**
 
-在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 或 Jest 的单包 Git 项目，按需选择一条命令：
+在 WasItMe 目录运行 `npm link`，然后进入已安装 Vitest 或 Jest 的 Git 项目，按需选择一条命令：
 
 ```bash
 wasitme                                  # 与当前分支的分叉点对比
@@ -78,6 +78,22 @@ WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次�
 如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
+
+## npm 和 pnpm 工作区
+
+在本仓库运行 `npm run demo -- --workspace @shop/web`。演示只修改 `@shop/core` 的计价逻辑，`@shop/web` 里原有的测试在本地算出 7，在基线上算出 12。追加 `--verify-fix`，可以用新增的回归测试验证修复。
+
+在自己的仓库中，可以按完整包名或相对 Git 根目录的路径选择一个包，也可以直接进入子包目录运行 WasItMe。
+
+```bash
+wasitme --workspace @shop/web --base HEAD
+wasitme --workspace packages/web --verify-fix --base HEAD -- vitest run cart.test.js
+wasitme --workspace @shop/web --json -- pnpm test
+```
+
+测试筛选路径和报告中的文件位置以所选子包为准。`--report` 的保存路径相对命令调用目录。在根目录省略 `--workspace` 时，测试范围由根目录的框架配置决定。找不到目标包或匹配到多个包时，工具会在启动测试前以退出码 2 结束。
+
+在 Git 根目录的 `package.json` 中声明 `workspaces`，或在 `pnpm-workspace.yaml` 中声明 `packages` 列表。支持 `packages/*`、`apps/**` 和 `!apps/legacy` 等简单目录规则。WasItMe 使用 Git 通配规则匹配已跟踪和未被忽略的包清单。pnpm 配置支持分行列表和单行数组。当前预览版的支持范围限于单层工作区根目录、无 YAML 别名和花括号展开的路径列表。
 
 ## 怎么看结果
 
@@ -175,11 +191,13 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 
 - `summary` 始终统计首次运行的完整结果。`failed` 等于 `branchOnly + alsoOnBase + retryPassed + inconclusive`。请结合 `summary.failed`、`exitCode` 和 `failOn` 策略列表判断结果。选项无效时策略列表为空。Demo 单独校验四种预期结果，报告中的 `exitCode` 非零时演示仍可成功。
 - `diagnostics` 用 `code`、`stage`、`message` 和可选的 `file`、`name` 描述运行异常。例如 `suite-error` 可定位到具体文件，`timeout` 标明超时阶段，`base-resolution` 表示基线解析失败。`problems` 保留相应的文本信息。用例也可能只有 `reasonCode`，运行过程本身正常。
-- `reproduce` 是命令参数数组。检查内容后，在原目录运行首个元素指定的程序，其余元素按顺序逐个传参。
+- `reproduce` 是命令参数数组。检查内容后，运行首个元素指定的程序，其余元素按顺序逐个传参。报告含 `workspace` 时，在相对调用目录的 `workspace.cwd` 中执行。`workspace.path` 相对 Git 根目录，`workspace.name` 记录可用的包名。
 
 ## 适用范围与安全性
 
-WasItMe 通过符号链接复用已安装的 `node_modules`。如果项目声明了工作区、使用本地依赖链接，或两边的依赖配置不同，工具会跳过基线对照。锁文件和脚本需要一致。同一文件内有重名用例、测试初始化失败或缺少报告时，也可能无法可靠判断。
+单包项目通过符号链接复用已安装的 `node_modules`。对于工作区，WasItMe 会将已安装的依赖克隆到临时检出目录，把内部链接重新指向基线中的包。第三方包通过 peer 依赖间接引用内部包时也能读取旧代码。依赖较多时需要额外时间和临时磁盘空间。工具只使用已安装的依赖和已有的构建产物。
+
+两边的工作区成员、依赖配置、脚本和锁文件都需要一致，包括其他子包。`workspace:` 依赖需使用已安装的链接。注入式副本及 `file:`、`link:`、`portal:` 本地依赖会阻止对照。退出码为 2 时可查看 `diagnostics`。
 
 请只在可信的项目和版本上运行。当 Git 元数据目录只读时，WasItMe 会创建读取原仓库 Git 对象的临时本地克隆，检出指定提交。两种检出方式都会共用本地环境、已安装的依赖以及测试调用的外部服务。
 
