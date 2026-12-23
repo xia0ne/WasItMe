@@ -167,6 +167,7 @@ export async function analyze(command, options, tmp, log) {
   const { retries, verifyFix } = options;
   const baseRetries = Math.max(options.baseRetries ?? 0, options.bisect ? 1 : 0);
   const report = emptyReport();
+  const needsComparison = (test) => test.status === "failed" || (verifyFix && test.status === "passed");
   if (options.applyTestsToBase || verifyFix) report.appliedTests = [];
   let selected = [];
   let runner;
@@ -202,7 +203,13 @@ export async function analyze(command, options, tmp, log) {
       const changedBase = stage === "initial" && report.changed?.mode === "related" ? report.base : undefined;
       const result = await run(command, dir, output, selectedFiles, options.timeout, runner, changedBase, workers);
       if (!historical) {
+        let requested;
         for (const problem of result.diagnostics) {
+          // A file can contain unrelated passing duplicates even on a focused retry.
+          if (problem.code === "duplicate-name") {
+            requested ??= testLookup(stage === "initial" ? result.tests.filter(needsComparison) : targets);
+            if (requested(problem) === undefined) continue;
+          }
           report.diagnostics.push({ ...problem, stage });
         }
       }
@@ -237,7 +244,7 @@ export async function analyze(command, options, tmp, log) {
     report.total = first.tests.length;
     if (report.changed) report.changed.testFiles = files(first.tests).sort();
     selected = first.tests
-      .filter((t) => t.status === "failed" || (verifyFix && t.status === "passed"))
+      .filter(needsComparison)
       .map((t) => ({
         file: t.file,
         name: t.name,

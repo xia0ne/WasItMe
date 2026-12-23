@@ -542,6 +542,27 @@ test("rejects invalid baseline retry counts before starting Vitest", () => {
   }
 });
 
+test("duplicate names only block cases that need a comparison", (t) => {
+  const source = green + "test('same', () => {}); test('same', () => {});";
+  const repo = fixture(source);
+  t.after(repo.cleanup);
+  assert.equal(run(repo).status, 0);
+  const verified = JSON.parse(run(repo, "--verify-fix").stdout);
+  assert.equal(verified.exitCode, 2);
+  assert.equal(verified.diagnostics[0].code, "duplicate-name");
+  repo.write("math.test.js", source.replace("expect(4)", "expect(5)"));
+  const report = JSON.parse(run(repo).stdout);
+  assert.equal(report.exitCode, 1);
+  assert.deepEqual(report.diagnostics, []);
+  assert.equal(report.failures[0].verdict, "branch-only");
+
+  repo.write("math.test.js", green + "test('same', () => { throw Error('new'); });");
+  const ambiguous = JSON.parse(run(repo).stdout);
+  assert.equal(ambiguous.exitCode, 2);
+  assert.equal(ambiguous.failures[0].reasonCode, "duplicate-name");
+  assert.equal(ambiguous.diagnostics[0].stage, "baseline");
+});
+
 test("a broken suite and duplicate names leave unique failures comparable", (t) => {
   const repo = fixture(green);
   t.after(repo.cleanup);
