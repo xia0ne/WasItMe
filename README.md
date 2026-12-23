@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.8.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.9.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -69,21 +69,14 @@ npm run --silent demo -- --base-retries 2 --json  # Inspect three baseline runs
 
 **Use it in your project**
 
-Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest, Jest or Playwright Test installed. For a first comparison against committed `HEAD`, run the pair for your test runner.
+Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest, Jest or Playwright Test installed. Compare local edits with the latest commit in two steps.
 
 ```bash
-# Vitest
 wasitme doctor --base HEAD
 wasitme --base HEAD
-
-# Jest
-wasitme doctor --base HEAD --runner jest
-wasitme --base HEAD --runner jest
-
-# Playwright Test
-wasitme doctor --base HEAD --runner playwright
-wasitme --base HEAD --runner playwright
 ```
+
+Both commands infer the runner from the selected package. They check the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, both commands fall back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
 
 `doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
 
@@ -99,11 +92,11 @@ wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
 
-WasItMe defaults to Vitest. A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
+A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
 
 Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and Jest's `--onlyChanged` conflict with the comparison. Pass `--changed` to WasItMe before the separator.
 
-Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest` or `playwright test`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
+Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `vitest`, `jest` or `playwright test`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
 
@@ -126,7 +119,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.8.0.tgz
+npm install --global --offline ./wasitme-1.9.0.tgz
 wasitme --version
 ```
 
@@ -312,13 +305,23 @@ WasItMe keeps the latest 100 summaries under `<git-common-dir>/wasitme-history-v
 
 ## Project defaults
 
-Create `wasitme.config.json` at the Git root. All six settings are optional and apply to subpackages too. For editor completion, set the optional `$schema` field to the path of the [configuration schema](docs/config.schema.json), for example `"$schema": "./node_modules/wasitme/docs/config.schema.json"` for a project-local install.
+Run `wasitme init` in a terminal to choose a runner, base, retry count and failure policy. Review the JSON before confirming. The command creates `wasitme.config.json` at the Git root, including when invoked from a subpackage. It protects existing files and links. To preview settings even if a file exists, use `--dry-run`.
+
+```bash
+wasitme init --dry-run --json
+wasitme init --yes --runner vitest --retries 2 --retry-workers auto
+```
+
+`--yes`, `--json`, `--dry-run` and redirected input or output skip the prompts. Detection checks the root first, then workspace members if the root has no clues. When detection finds zero or multiple candidates, supply `--runner`. JSON includes `path`, `config` and `written` on success. Errors return `error` and exit 2.
+
+All settings are optional and apply to subpackages too. For editor completion, set `$schema` to the [configuration schema](docs/config.schema.json), for example `"$schema": "./node_modules/wasitme/docs/config.schema.json"` for a project-local install.
 
 ```json
 {
   "runner": "vitest",
   "base": "origin/main",
   "retries": 2,
+  "retryWorkers": "auto",
   "baseRetries": 1,
   "timeout": 60,
   "failOn": "branch-only,unknown"
@@ -339,6 +342,8 @@ wasitme --diagnose --only branch-only,unknown --json
 JSON `diagnosis[].members` contains zero-based indexes into `failures`. `match` is `exact`, `normalized` or `single`. Normalization ignores ISO timestamps and UUIDs in non-assertion messages, preserving assertion values, status codes and ports. Missing messages stay separate. Set `diagnose: 'true'` in the Action to include the groups in the summary.
 
 ## Reports and CI
+
+Try `npm run demo -- --interactive` here or `wasitme -i` in your project. Enter `/tax` to search by name, file or verdict and `/` to reset. Enter a case number to see attempts, errors and a rerun command. Press `q` or Enter to exit with the analysis result. Browsing requires a terminal and standard output mode. It respects `--only` and reads the completed report.
 
 Try `npm run demo -- --html report.html` in this checkout. Open the standalone file offline to search by name or file, filter verdicts, inspect attempts and copy a rerun command. Add `--bisect` for the first failing commit or `--record` for recurring retry counts on matching cases. The report contains errors and command arguments. Review it before sharing. Paths are relative to the invocation directory and must be new.
 

@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.9.0 · Private release
+
+- Added `wasitme init` with a terminal wizard, `--dry-run` previews, JSON output and exclusive creation of Git-root defaults.
+- Added automatic runner selection for tests and `doctor` from the selected package's test script, configuration and dependencies. Use `--runner` when multiple frameworks match.
+- Added `--interactive` (`-i`) to search completed results and inspect attempts, errors, rerun commands and bisection evidence.
+
 ## 1.8.0 · Private release
 
 - Added `--retry-workers auto|N`, `retryWorkers` in project defaults and the `retry-workers` Action input for file-aware worker limits. JSON and stage timings show the requested limit on each follow-up run.

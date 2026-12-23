@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.8.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.9.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -69,21 +69,14 @@ npm run --silent demo -- --base-retries 2 --json  # 查看三轮基线测试的�
 
 **用在自己的项目里**
 
-在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest、Jest 或 Playwright Test 的 Git 项目。第一次试用时，按项目使用的测试框架选择下面一组命令，对照最近一次提交检查本地改动。
+在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest、Jest 或 Playwright Test 的 Git 项目。运行以下两条命令，对照最近一次提交检查本地改动。
 
 ```bash
-# Vitest
 wasitme doctor --base HEAD
 wasitme --base HEAD
-
-# Jest
-wasitme doctor --base HEAD --runner jest
-wasitme --base HEAD --runner jest
-
-# Playwright Test
-wasitme doctor --base HEAD --runner playwright
-wasitme --base HEAD --runner playwright
 ```
+
+两条命令都会自动识别所选包的测试框架。工具先看 `scripts.test` 开头的命令，再看框架配置文件或 `jest` 字段，最后看声明的依赖。若某一步匹配到多个框架，请用 `--runner vitest`、`--runner jest` 或 `--runner playwright` 指定。找不到线索时，两条命令都默认使用 Vitest。可运行 `wasitme init` 保存[项目默认配置](#项目默认配置)。
 
 `doctor` 检查环境，第二条命令运行测试。首次运行全部通过时，工具会跳过基线对照。按默认策略，首次运行有失败时返回 `1`，即使重试后通过也一样。遇到无法判断的用例或运行异常时，优先返回 `2`。[退出码与 CI 策略](#报告与-ci)
 
@@ -99,11 +92,11 @@ wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
 
-默认使用 Vitest。直接传入 `-- jest`、`-- playwright test` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2、Playwright Test 1.66.1 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest`、`playwright` 或 `vitest`。
+直接传入 `-- jest`、`-- playwright test` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2、Playwright Test 1.66.1 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest`、`playwright` 或 `vitest`。
 
 WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 Jest 的 `--onlyChanged` 会与对照流程冲突。按改动筛选测试时，把 `--changed` 放在分隔符前传给 WasItMe。
 
-如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 或 `playwright test` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
+如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `vitest`、`jest` 或 `playwright test` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
 
@@ -126,7 +119,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.8.0.tgz
+npm install --global --offline ./wasitme-1.9.0.tgz
 wasitme --version
 ```
 
@@ -312,13 +305,23 @@ WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要�
 
 ## 项目默认配置
 
-在 Git 根目录创建 `wasitme.config.json`。以下六项配置均为可选项，进入子包运行时也会生效。需要编辑器补全时，可额外用 `$schema` 指向[配置 Schema](docs/config.schema.json)。例如在项目内安装 CLI 后可添加 `"$schema": "./node_modules/wasitme/docs/config.schema.json"`。
+在终端运行 `wasitme init`，按提示选择框架、基线、重试次数和失败策略。确认 JSON 后，工具会在 Git 根目录创建 `wasitme.config.json`，从子包运行也一样。已有文件和符号链接会受到保护。即使配置已存在，也可用 `--dry-run` 预览新配置。
+
+```bash
+wasitme init --dry-run --json
+wasitme init --yes --runner vitest --retries 2 --retry-workers auto
+```
+
+使用 `--yes`、`--json`、`--dry-run` 或重定向输入输出时会跳过交互。初始化先检查根目录，缺少线索时再检查工作区成员。无法识别或匹配多个框架时，请传入 `--runner`。成功时 JSON 包含 `path`、`config` 和 `written`，失败时返回 `error` 和退出码 2。
+
+所有配置项均为可选项，进入子包运行时也会生效。需要编辑器补全时，可用 `$schema` 指向[配置 Schema](docs/config.schema.json)。例如在项目内安装 CLI 后可添加 `"$schema": "./node_modules/wasitme/docs/config.schema.json"`。
 
 ```json
 {
   "runner": "vitest",
   "base": "origin/main",
   "retries": 2,
+  "retryWorkers": "auto",
   "baseRetries": 1,
   "timeout": 60,
   "failOn": "branch-only,unknown"
@@ -339,6 +342,8 @@ wasitme --diagnose --only branch-only,unknown --json
 JSON 的 `diagnosis[].members` 是 `failures` 数组中从零开始的索引。`match` 取值为 `exact`、`normalized` 或 `single`。归一化忽略非断言错误里的 ISO 时间戳和 UUID，保留断言值、状态码和端口号。缺失错误信息的用例各自单列。在 Action 中设置 `diagnose: 'true'` 可将分组写入摘要。
 
 ## 报告与 CI
+
+在本仓库运行 `npm run demo -- --interactive`，或在目标项目运行 `wasitme -i`。输入 `/tax` 按用例名、文件或判定结果搜索，输入 `/` 恢复列表。输入编号可查看每次尝试、报错和复现命令。按 `q` 或直接回车退出，退出码由分析结果决定。交互浏览需要终端和常规输出模式，使用 `--only` 筛选后的报告，浏览时无需重跑测试。
 
 在本仓库运行 `npm run demo -- --html report.html`。离线打开单文件报告，即可搜索用例和文件、筛选判定结果、查看每次运行的证据并复制复现命令。加 `--bisect` 可查看首次失败的提交，加 `--record` 可查看匹配用例在历史中重试通过的次数。文件中含错误信息和命令参数，分享前请检查内容。输出路径相对命令调用目录，需指定新文件。
 
