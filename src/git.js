@@ -263,7 +263,9 @@ export async function withCheckout(sha, checkout, callback, source = process.cwd
     });
     measure("dependencies", () => {
       dependencies(root, checkout, source, () => {
-        if (options.cacheDir) cache = openCache(options.cacheDir, root, checkout, sha);
+        // A bisect probe can claim the base's dependency tree only after its own
+        // manifests and workspace layout pass the same compatibility checks.
+        if (options.cacheDir) cache = openCache(options.cacheDir, root, checkout, options.cacheBase ?? sha);
         return cache;
       });
     });

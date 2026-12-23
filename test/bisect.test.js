@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { manageCache } from "../src/cache.js";
 import { test } from "node:test";
 import Ajv from "ajv/dist/2020.js";
 import schema from "../docs/report.schema.json" with { type: "json" };
@@ -145,7 +147,12 @@ test("a Jest workspace can apply a new regression test to the whole history", (t
   repo.base = repo.git("rev-parse", "HEAD");
   const bad = commit(repo, "Break core");
   repo.write(file, source);
-  const report = compare(repo, 1, "--workspace=@shop/web", "--runner=jest", "--apply-tests-to-base");
+  repo.write("node_modules/shared", "verified");
+  t.after(() => manageCache(tmpdir(), repo.cwd, "clear"));
+  const report = compare(repo, 1, "--workspace=@shop/web", "--runner=jest", "--apply-tests-to-base",
+    "--cache", "--retry-workers=2");
+  assert.deepEqual(report.cache, { reusedFiles: 1, copiedFiles: 1 });
+  assert.ok(report.stages.filter(s => s.stage.startsWith("bisect-")).every(s => s.workers === 1));
   assert.equal(report.failures[0].bisect.firstBad.sha, bad);
   assert.deepEqual(report.appliedTests, ["cart.test.js"]);
 });

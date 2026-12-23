@@ -26,6 +26,11 @@ async function inspectRevision(sha, targets, report, context) {
   const outcomes = new Map();
   try {
     await withCheckout(sha, join(tmp, "revision"), async (dir, cache, checkout) => {
+      if (cache) {
+        report.cache ??= { reusedFiles: 0, copiedFiles: 0 };
+        report.cache.reusedFiles += cache.reusedFiles;
+        report.cache.copiedFiles += cache.copiedFiles;
+      }
       const unavailable = new Map();
       for (const file of new Set(targets.map((test) => test.file))) {
         if (report.appliedTests) {
@@ -55,7 +60,7 @@ async function inspectRevision(sha, targets, report, context) {
           return outcome.status === "good" || outcome.status === "bad";
         });
       }
-    }, cwd, { measure });
+    }, cwd, { measure, cacheDir: context.cacheDir, cacheBase: report.base });
   } catch (error) {
     // Treat incompatible historical installs as gaps. Runner interruption and
     // checkout cleanup errors must end the entire search.
