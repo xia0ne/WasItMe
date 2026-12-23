@@ -1,6 +1,6 @@
 ---
 name: wasitme
-description: Triage Vitest or Jest failures in a Git project with WasItMe. Use to attribute failures to local or branch changes, investigate recurring retry passes, find the first failing commit, verify a fix against old code, or interpret a WasItMe JSON report or GitHub Actions summary.
+description: Triage Vitest, Jest or Playwright Test failures in a Git project with WasItMe. Use to attribute failures, investigate similar errors and recurring retry passes, find the first failing commit, verify a fix or interpret WasItMe reports and GitHub Actions summaries.
 ---
 
 # WasItMe
@@ -12,6 +12,8 @@ Use a supplied report when it covers the requested revision, runner and test sco
 - When asked to run only affected tests, add `--changed` before the separator. Use `-t` for Jest names and omit positional Jest paths. Check `changed.mode`, `changed.reason` and `changed.testFiles`. A `related` run covers the runner's dependency graph, `full` covers the selected scope, and `none` skips the runner. Report a zero-test result explicitly.
 - Check `wasitme.config.json` at the Git root for the configured base, runner, retries, timeout and failure policy. Explicit flags override defaults. For a whole branch, omitting `--base` uses the merge base only when no base is configured. An explicit ref selects its exact commit.
 - Check the project test script. Vitest is the default. For Jest, add `--runner jest` before the separator or run `-- jest src/cart.test.js -t subtotal`. Preserve any required wrapper with `--runner jest -- npm test`.
+- For Playwright Test, use `--runner playwright` or `-- playwright test tests/cart.spec.ts --project=chromium -g subtotal`. Preserve project identity. Report missing browsers and services as setup gaps.
+- Use `--diagnose` to group similar initial errors. Resolve `diagnosis[].members` against the filtered `failures` list and verify each hypothesis against the actual attempts. For a previous v1 report, `--previous before.json` compares counts across runs. Check both scopes before interpreting a delta. Save requested artifacts to new paths with `--save-json` or `--html`.
 - Preserve the requested test scope. Put file filters before runner flags, for example `-- vitest run src/cart.test.ts -t subtotal`.
 - In an npm or pnpm workspace, select the package that owns the test, even if the fix is in a different package. Run from that package or use `wasitme --workspace @shop/web --base HEAD --quiet --json`. File filters are relative to the package. Report workspace or dependency mismatches as incomplete comparisons.
 

@@ -1,6 +1,6 @@
 {
   "name": "wasitme",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Compare Vitest, Jest and Playwright Test failures against Git and verify regression fixes.",
   "private": true,
   "license": "UNLICENSED",

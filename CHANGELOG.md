@@ -1,5 +1,10 @@
 # WasItMe releases
 
+## 1.7.0 · Private release
+
+- Added Playwright Test support for direct commands, package scripts, configuration, doctor and the GitHub Action. Run `npm run demo -- --runner playwright --diagnose` for a browser-free example.
+- Added project-aware reruns, native change selection, comparison and fix verification with Playwright Test 1.66.1. The CLI uses the project's installed runner and keeps test output in a temporary directory.
+
 ## 1.6.0 · Private release
 
 - Added `--diagnose` and the Action input `diagnose` to group similar failures and suggest checks based on verdicts, source changes and bisection evidence. HTML groups link to individual cases, and v1 JSON exposes the groups under `diagnosis`.

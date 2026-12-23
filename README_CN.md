@@ -1,15 +1,16 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.6.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.7.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
+  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
 
-**WasItMe** 是一款适用于 Vitest 和 Jest 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。
+**WasItMe** 是一款适用于 Vitest、Jest 和 Playwright Test 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。
 
 [快速开始](#快速开始) · [安装私有版本](#安装私有版本) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
 
@@ -68,7 +69,7 @@ npm run --silent demo -- --base-retries 2 --json  # 查看三轮基线测试的�
 
 **用在自己的项目里**
 
-在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest 或 Jest 的 Git 项目。第一次试用时，按项目使用的测试框架选择下面一组命令，对照最近一次提交检查本地改动。
+在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest、Jest 或 Playwright Test 的 Git 项目。第一次试用时，按项目使用的测试框架选择下面一组命令，对照最近一次提交检查本地改动。
 
 ```bash
 # Vitest
@@ -78,6 +79,10 @@ wasitme --base HEAD
 # Jest
 wasitme doctor --base HEAD --runner jest
 wasitme --base HEAD --runner jest
+
+# Playwright Test
+wasitme doctor --base HEAD --runner playwright
+wasitme --base HEAD --runner playwright
 ```
 
 `doctor` 检查环境，第二条命令运行测试。首次运行全部通过时，工具会跳过基线对照。按默认策略，首次运行有失败时返回 `1`，即使重试后通过也一样。遇到无法判断的用例或运行异常时，优先返回 `2`。[退出码与 CI 策略](#报告与-ci)
@@ -94,13 +99,25 @@ wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
 
-默认使用 Vitest。直接传入 `-- jest` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest` 或 `vitest`。
+默认使用 Vitest。直接传入 `-- jest`、`-- playwright test` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2、Playwright Test 1.66.1 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest`、`playwright` 或 `vitest`。
 
 WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 Jest 的 `--onlyChanged` 会与对照流程冲突。按改动筛选测试时，把 `--changed` 放在分隔符前传给 WasItMe。
 
-如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
+如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 或 `playwright test` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
 </details>
+
+### Playwright Test
+
+在本仓库执行 `npm run demo -- --runner playwright --diagnose`。购物车演示只用测试框架，无需浏览器。运行页面测试时，按目标项目平时的方式准备好 `@playwright/test`、浏览器和服务。
+
+```bash
+wasitme --base HEAD -- playwright test tests/cart.spec.ts --project=chromium -g subtotal
+wasitme --changed --runner playwright --record
+wasitme --verify-fix --base HEAD --runner playwright -- npm test
+```
+
+请为各个 project 设置唯一名称。报告会区分项目和嵌套测试组，复现命令会定位文件、项目和标题。WasItMe 管理重试、JSON 报告和临时输出，关闭快照更新，将符合预期的失败视为跳过。缺少浏览器时会报告对照不完整。UI 模式、分片、自定义报告器参数和框架重试参数与对照流程冲突。Action 使用 `runner: playwright`，项目配置使用 `"runner": "playwright"`。
 
 ### 安装私有版本
 
@@ -109,11 +126,11 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.6.0.tgz
+npm install --global --offline ./wasitme-1.7.0.tgz
 wasitme --version
 ```
 
-交付前可在源码目录依次执行 `npm ci`、`npm test` 和 `npm run test:package`。最后一条命令会在临时目录中打包并安装 CLI，用 Vitest、Jest、npm 和 pnpm 检查单包与跨包场景。
+交付前可在源码目录依次执行 `npm ci`、`npm test` 和 `npm run test:package`。最后一条命令会在临时目录中打包并安装 CLI，用 Vitest、Jest、Playwright Test、npm 和 pnpm 检查单包与跨包场景。
 
 ### 诊断项目环境
 
@@ -139,12 +156,12 @@ wasitme --changed --verify-fix --base HEAD -- jest -t subtotal
 wasitme --changed --workspace @shop/web --json -- pnpm test
 ```
 
-WasItMe 在启动测试前解析基线，默认比较分叉点与当前工作区，包含已暂存、未暂存和未被忽略的未跟踪文件。只看本地改动时用 `--base HEAD`。首轮将基线 SHA 传给 Vitest 的 `--changed` 或 Jest 的 `--changedSince`。重试、基线对照和二分定位会直接运行需要比较的测试文件。Jest 支持用 `-t` 筛选用例名。传入文件路径会让 Jest 关闭改动筛选，因此显式路径和 `--changed` 需二选一。
+WasItMe 在启动测试前解析基线，默认比较分叉点与当前工作区，包含已暂存、未暂存和未被忽略的未跟踪文件。只看本地改动时用 `--base HEAD`。首轮将基线 SHA 传给 Vitest 的 `--changed`、Playwright 的 `--only-changed` 或 Jest 的 `--changedSince`。重试、基线对照和二分定位会直接运行需要比较的测试文件。Jest 支持用 `-t` 筛选用例名。传入文件路径会让 Jest 关闭改动筛选，因此显式路径和 `--changed` 需二选一。
 
 | JSON 字段 `changed.mode` | 实际运行范围 |
 | --- | --- |
 | `related` | 测试框架根据依赖图选取测试文件。动态导入和运行时读取的文件可能漏选，需要完整检查时可省略 `--changed`。 |
-| `full` | 按选定的工作区和框架筛选条件运行完整范围。`changed.reason` 会说明原因，例如文件删除、共享配置变化、Git 路径转义、基线不在 `HEAD` 祖先链上，或 Jest 包外文件发生改动。 |
+| `full` | 按选定的工作区和框架筛选条件运行完整范围。`changed.reason` 会说明原因，例如文件删除、共享配置变化、Git 路径转义、基线不在 `HEAD` 祖先链上，或 Jest、Playwright 包外文件发生改动。 |
 | `none` | 工作区与基线一致，跳过测试进程。 |
 
 `changed.files` 列出相对 Git 根目录的改动路径，`changed.testFiles` 列出首轮报告中包含用例的测试文件，路径相对测试运行目录。工作区无改动或框架成功筛选出零个关联测试时，失败归因模式返回 0。`--verify-fix` 需要实际执行用例，这两种情况都会返回 2。GitHub Action 可设置 `changed: 'true'`，并结合 `changed-mode` 和 `total` 判断运行范围。
@@ -256,7 +273,7 @@ wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart
 | 通过 | 失败 | `introduced-failure` · 当前引入失败 |
 | 对照不完整或结果不稳定 | | `unknown` · 无法判断 |
 
-Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时，基线失败需要 Vitest 明确的 `AssertionError:` 报错或 Jest 的 `matcherResult` 断言记录。导入缺失、基线运行时异常、重跑时跳过、基线结果不稳定或 Jest 内部重试都会得到 `unknown`。首次跳过的用例（包括被 `-t` 过滤的用例）不参与对照，全部跳过时返回 2。
+Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时，基线失败需要 Vitest 明确的 `AssertionError:` 报错、Jest 的 `matcherResult` 断言记录或 Playwright 单条明确的 `expect(...).to...` 断言。导入缺失、基线运行时异常、重跑时跳过、基线结果不稳定或 Jest 内部重试都会得到 `unknown`。首次跳过的用例（包括被 `-t` 过滤的用例）不参与对照，全部跳过时返回 2。
 
 至少一条用例验证修复，且其余实际执行的用例两边都通过时，退出码为 **0**。没有复现问题或当前仍有失败时返回 **1**。无法判断或运行异常时优先返回 **2**。
 
@@ -299,7 +316,7 @@ WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要�
 }
 ```
 
-命令行参数和 Action 输入优先。直接指定 `jest` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
+命令行参数和 Action 输入优先。直接指定 `jest`、`playwright` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
 
 ## 按相似错误分组
 
@@ -392,7 +409,7 @@ github-token: ${{ github.token }}
 
 可在 `AGENTS.md` 或 `CLAUDE.md` 中加入以下说明。
 
-> 本地修改后测试失败时，运行 `wasitme --base HEAD --quiet --json`。Jest 项目追加 `--runner jest`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
+> 本地修改后测试失败时，运行 `wasitme --base HEAD --quiet --json`。按需追加 `--runner jest` 或 `--runner playwright`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
 
 ### JSON 协议
 

@@ -1,15 +1,16 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.6.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.7.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
+  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
 </div>
 
-**WasItMe** is a CLI for Vitest and Jest. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
+**WasItMe** is a CLI for Vitest, Jest and Playwright Test. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
 
 [Quick start](#quick-start) · [Private install](#install-a-private-build) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
 
@@ -68,7 +69,7 @@ npm run --silent demo -- --base-retries 2 --json  # Inspect three baseline runs
 
 **Use it in your project**
 
-Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest or Jest installed. For a first comparison against committed `HEAD`, run the pair for your test runner.
+Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest, Jest or Playwright Test installed. For a first comparison against committed `HEAD`, run the pair for your test runner.
 
 ```bash
 # Vitest
@@ -78,6 +79,10 @@ wasitme --base HEAD
 # Jest
 wasitme doctor --base HEAD --runner jest
 wasitme --base HEAD --runner jest
+
+# Playwright Test
+wasitme doctor --base HEAD --runner playwright
+wasitme --base HEAD --runner playwright
 ```
 
 `doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
@@ -94,13 +99,25 @@ wasitme --runner jest -- npm test -- src/cart.test.js
 wasitme --help
 ```
 
-WasItMe defaults to Vitest. A direct `-- jest` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest` or `vitest`.
+WasItMe defaults to Vitest. A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
 
 Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and Jest's `--onlyChanged` conflict with the comparison. Pass `--changed` to WasItMe before the separator.
 
-Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
+Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest` or `playwright test`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
 </details>
+
+### Playwright Test
+
+Try `npm run demo -- --runner playwright --diagnose` in this checkout. The cart example uses the test runner and needs no browser. For browser tests, prepare the target project's `@playwright/test`, browsers and services as you would for a regular test run.
+
+```bash
+wasitme --base HEAD -- playwright test tests/cart.spec.ts --project=chromium -g subtotal
+wasitme --changed --runner playwright --record
+wasitme --verify-fix --base HEAD --runner playwright -- npm test
+```
+
+Use unique project names. Reports distinguish projects and nested suites, and reruns target the file, project and title. WasItMe manages retries, the JSON reporter and temporary output, disables snapshot updates and treats expected failures as skipped. A missing browser yields an incomplete comparison. UI mode, sharding, custom reporters and runner retry flags conflict with comparison. Use `runner: playwright` in the Action or `"runner": "playwright"` in the project config.
 
 ### Install a private build
 
@@ -109,11 +126,11 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.6.0.tgz
+npm install --global --offline ./wasitme-1.7.0.tgz
 wasitme --version
 ```
 
-To check a build before sharing it, run `npm ci`, `npm test` and `npm run test:package` in the source checkout. The last command packs and installs the CLI in a temporary directory, then runs single-package and cross-workspace comparisons with Vitest, Jest, npm and pnpm.
+To check a build before sharing it, run `npm ci`, `npm test` and `npm run test:package` in the source checkout. The last command packs and installs the CLI in a temporary directory, then runs single-package and cross-workspace comparisons with Vitest, Jest, Playwright Test, npm and pnpm.
 
 ### Diagnose a project
 
@@ -139,12 +156,12 @@ wasitme --changed --verify-fix --base HEAD -- jest -t subtotal
 wasitme --changed --workspace @shop/web --json -- pnpm test
 ```
 
-WasItMe resolves the base before running tests. By default it compares the branch point with the current working tree, including staged, unstaged and non-ignored untracked files. Use `--base HEAD` for local edits. The initial run uses Vitest's `--changed` or Jest's `--changedSince` with the resolved SHA. Retries, baseline runs and bisection target the files selected for comparison. Jest accepts `-t` for names here. Positional paths disable its change filter, so choose either `--changed` or explicit Jest paths.
+WasItMe resolves the base before running tests. By default it compares the branch point with the current working tree, including staged, unstaged and non-ignored untracked files. Use `--base HEAD` for local edits. The initial run uses Vitest's `--changed`, Playwright's `--only-changed` or Jest's `--changedSince` with the resolved SHA. Retries, baseline runs and bisection target the files selected for comparison. Jest accepts `-t` for names here. Positional paths disable its change filter, so choose either `--changed` or explicit Jest paths.
 
 | JSON `changed.mode` | Scope |
 | --- | --- |
 | `related` | The runner uses its dependency graph to select test files. Dynamic imports and files read at runtime can escape detection. Omit `--changed` for a full check. |
-| `full` | WasItMe keeps your workspace and runner filters and runs that whole scope. See `changed.reason` for the cause, such as deleted files, shared configuration, Git-quoted paths, a base outside the ancestry of `HEAD` or changes outside a Jest package. |
+| `full` | WasItMe keeps your workspace and runner filters and runs that whole scope. See `changed.reason` for the cause, such as deleted files, shared configuration, Git-quoted paths, a base outside the ancestry of `HEAD` or changes outside a Jest or Playwright package. |
 | `none` | The working tree matches the base. WasItMe skips the runner. |
 
 `changed.files` lists paths relative to the Git root. `changed.testFiles` lists files with reported cases relative to the runner directory. A clean diff or a successful selection with zero related tests exits 0 in attribution mode. `--verify-fix` requires executed cases and exits 2 for either empty result. In GitHub Actions, use `changed: 'true'` and read `changed-mode` alongside `total`.
@@ -184,7 +201,7 @@ Run `npm run bench` in this repository to measure default and warm-cache checkou
 | **Passed on retry** | `cold cache` passed on the second run. This suggests an intermittent failure. |
 | **Inconclusive** | `new discount` didn't exist on the base. Skipped tests and errors that change between runs can also leave the result inconclusive. |
 
-WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. Both runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
+WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. All three runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
 
 When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
 
@@ -256,7 +273,7 @@ wasitme --verify-fix --base HEAD^ --base-retries 1 --json -- vitest run src/cart
 | Passed | Failed | `introduced-failure` |
 | Incomplete or inconsistent comparison | | `unknown` |
 
-Jest also supports JS and TS test files inside `__tests__` directories. Verification requires explicit `AssertionError:` messages from Vitest or structured `matcherResult` evidence from Jest. A missing import, baseline runtime exception, skipped retry, inconsistent baseline or internal Jest retry yields `unknown`. Initially skipped cases include those excluded by `-t` and are outside the comparison. An entirely skipped run exits 2.
+Jest also supports JS and TS test files inside `__tests__` directories. Verification requires explicit `AssertionError:` messages from Vitest, structured `matcherResult` evidence from Jest or a single clear `expect(...).to...` assertion from Playwright. A missing import, baseline runtime exception, skipped retry, inconsistent baseline or internal Jest retry yields `unknown`. Initially skipped cases include those excluded by `-t` and are outside the comparison. An entirely skipped run exits 2.
 
 Verification exits **0** when at least one fix is verified and all other executed cases pass on both sides. Exit **1** means no fix was reproduced or a current failure remains. Exit **2** takes precedence for incomplete comparisons and operational errors.
 
@@ -299,7 +316,7 @@ Create `wasitme.config.json` at the Git root. All six settings are optional and 
 }
 ```
 
-CLI flags and Action inputs override these defaults. A direct `jest` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
+CLI flags and Action inputs override these defaults. A direct `jest`, `playwright` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
 
 ## Group similar failures
 
@@ -392,7 +409,7 @@ Make the CLI available in the target project with `npm link` from this checkout,
 
 Example guidance for `AGENTS.md` or `CLAUDE.md`
 
-> When tests fail after local edits, run `wasitme --base HEAD --quiet --json` and add `--runner jest` for Jest. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
+> When tests fail after local edits, run `wasitme --base HEAD --quiet --json` and add `--runner jest` or `--runner playwright` as appropriate. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
 
 ### JSON protocol
 
