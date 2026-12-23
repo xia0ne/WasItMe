@@ -3,7 +3,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync }
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../scripts/fixture.js";
-import { applyTestFile, baselineInfo, firstParentHistory, hasTestFile, testChanges, withCheckout } from "../src/git.js";
+import {
+  applyTestFile, baselineInfo, changedFiles, firstParentHistory, hasTestFile, isHeadAncestor, testChanges, withCheckout,
+} from "../src/git.js";
 
 function setup(t) {
   const original = process.cwd();
@@ -44,6 +46,18 @@ test("default baseline names the ref used for the merge base, explicit refs use 
   assert.deepEqual(baselineInfo("main"), { ref: "main", sha: repo.git("rev-parse", "main") });
 });
 
+test("HEAD ancestry accepts the current commit and its parents, distinguishing other refs from Git failures", (t) => {
+  const repo = setup(t);
+  const base = repo.git("rev-parse", "HEAD");
+  assert.equal(isHeadAncestor(base), true);
+  repo.git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "Feature");
+  assert.equal(isHeadAncestor(base), true);
+  const feature = repo.git("rev-parse", "HEAD");
+  repo.git("switch", "-q", "main");
+  assert.equal(isHeadAncestor(feature), false);
+  assert.throws(() => isHeadAncestor("missing-ref"), /git merge-base/);
+});
+
 test("bisect follows the merge commit and rejects a base on the merged side branch", (t) => {
   const repo = setup(t);
   const base = repo.git("rev-parse", "HEAD");
@@ -65,6 +79,57 @@ test("historical test files must resolve within the checkout, including from sub
   assert.equal(hasTestFile(repo.cwd, dir, "../math.test.js"), true);
   assert.equal(hasTestFile(dir, dir, "../math.test.js"), false);
   assert.equal(hasTestFile(dir, dir, "linked.test.js"), false);
+});
+
+test("changed files include net changes across the repository from a subdirectory", (t) => {
+  const repo = setup(t);
+  const base = baselineInfo().sha;
+  assert.deepEqual(changedFiles(base), { files: [], deleted: [] });
+  repo.git("config", "diff.relative", "true");
+  repo.git("config", "diff.external", "missing-diff-command");
+  repo.git("config", "core.filemode", "true");
+  repo.write(".gitignore", "node_modules\nignored.js\n");
+  repo.write("core.js", "committed");
+  repo.write("utils.js", "original");
+  repo.git("add", ".");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Add core");
+  const head = repo.git("rev-parse", "HEAD");
+  mkdirSync("app");
+  repo.write("app/entry.js", "staged");
+  repo.write("math.test.js", "staged");
+  repo.git("add", "app/entry.js", "math.test.js");
+  repo.write("math.test.js", "one\ntwo\nthree\nfour\nfive\n");
+  repo.write("utils.js", "unstaged");
+  chmodSync("package.json", 0o755);
+  repo.write(".hidden.js", "untracked");
+  repo.write("ignored.js", "ignored");
+  repo.write("app/odd [1]\n.js", "untracked");
+  const before = repo.git("status", "--porcelain");
+  process.chdir("app");
+  assert.deepEqual(changedFiles(base), {
+    files: [".gitignore", ".hidden.js", "app/entry.js", "app/odd [1]\n.js", "core.js", "package.json", "utils.js"],
+    deleted: [],
+  });
+  assert.deepEqual(changedFiles(head).files, [
+    ".hidden.js", "app/entry.js", "app/odd [1]\n.js", "package.json", "utils.js",
+  ]);
+  assert.equal(repo.git("status", "--porcelain"), before);
+});
+
+test("changed files keep both sides of moves and distinguish untracked replacements from deletions", (t) => {
+  const repo = setup(t);
+  repo.write("obsolete.js", "original");
+  repo.git("add", "obsolete.js");
+  repo.git("commit", "--no-gpg-sign", "-qm", "Add obsolete file");
+  const base = repo.git("rev-parse", "HEAD");
+  repo.git("mv", "math.test.js", "moved [1]\n.test.js");
+  repo.git("rm", "--cached", "package.json");
+  repo.write("package.json", "{}");
+  repo.git("rm", "obsolete.js");
+  assert.deepEqual(changedFiles(base), {
+    files: ["math.test.js", "moved [1]\n.test.js", "obsolete.js", "package.json"],
+    deleted: ["math.test.js", "obsolete.js"],
+  });
 });
 
 test("combines staged and unstaged hunks, excluding deleted lines and context", (t) => {

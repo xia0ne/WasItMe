@@ -49,6 +49,16 @@ export function baselineInfo(ref) {
   throw new Error("No default Git baseline found. Provide --base <ref>.");
 }
 
+export function isHeadAncestor(sha) {
+  try {
+    git("merge-base", "--is-ancestor", sha, "HEAD");
+    return true;
+  } catch (error) {
+    if (error.status === 1) return false;
+    throw error;
+  }
+}
+
 // A merge represents the point at which the change reached the selected branch.
 export function firstParentHistory(base) {
   const head = resolve("HEAD");
@@ -80,6 +90,22 @@ function diff(cwd, ...args) {
     "--find-renames",
     ...args,
   );
+}
+
+export function changedFiles(sha) {
+  const root = gitRoot();
+  // Include both sides of moves so consumers of the old path are accounted for.
+  const names = diff(root, "--no-renames", "--name-status", "-z", sha, "--").split("\0");
+  const changes = new Map();
+  for (let i = 0; names[i]; i += 2) changes.set(names[i + 1], names[i]);
+
+  // A staged deletion can have an untracked replacement in the working tree.
+  const other = git("-C", root, "ls-files", "--others", "--exclude-standard", "-z", "--");
+  for (const file of other.split("\0")) {
+    if (file) changes.set(file, "A");
+  }
+  const files = [...changes.keys()].sort();
+  return { files, deleted: files.filter((file) => changes.get(file) === "D") };
 }
 
 function changedLines(cwd, sha, paths) {
