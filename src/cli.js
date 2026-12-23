@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
+import { agentReport } from "./agent.js";
 import { manageCache } from "./cache.js";
 import { history, recordingContext, recordRun, retryHistory } from "./history.js";
 import { renderHtml } from "./html.js";
@@ -48,6 +49,7 @@ const help =
   "  -i, --interactive  Search cases and inspect attempts in the terminal\n" +
   "  --no-color         Disable terminal colors\n" +
   "  --json             Print a machine-readable report\n" +
+  "  --agent            Print compact JSON with counts and up to 10 priority cases\n" +
   "  --markdown         Print a pull request summary\n" +
   "  --github           Emit GitHub Actions annotations, step summary and outputs\n" +
   "  --report <path>    Also save Markdown to a file\n" +
@@ -107,6 +109,7 @@ function parseOptions(args, program, inspecting) {
       "save-json": { type: "string" },
       previous: { type: "string" },
       json: { type: "boolean" },
+      agent: { type: "boolean" },
       markdown: { type: "boolean" },
       github: { type: "boolean" },
     },
@@ -131,6 +134,9 @@ function parseOptions(args, program, inspecting) {
   if (values.base !== undefined && !values.base.trim()) throw new Error("--base requires a revision.");
   values.retries ??= "1";
   values["base-retries"] ??= "0";
+  if (values.agent && (values.json || values.markdown || values.github || values.verbose || values.interactive)) {
+    throw new Error("--agent cannot be combined with --json, --markdown, --github, --verbose or --interactive.");
+  }
   if (values.json && values.markdown) throw new Error("Choose --json or --markdown.");
   if (values.github && (values.json || values.markdown || values.verbose)) {
     throw new Error("--github cannot be combined with --json, --markdown or --verbose.");
@@ -234,7 +240,8 @@ export async function main(argv, publish) {
     if (options) return doctor(options, options.values.json);
     return;
   }
-  const github = args.includes("--github") && !args.includes("--json");
+  const agent = args.includes("--agent");
+  const github = args.includes("--github") && !args.includes("--json") && !agent;
   if (github && (!process.env.GITHUB_OUTPUT || !process.env.GITHUB_STEP_SUMMARY)) {
     throw new Error("--github requires GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.");
   }
@@ -266,13 +273,13 @@ export async function main(argv, publish) {
         timeout: values.timeout && Number(values.timeout),
       },
       tmp,
-      values.quiet || values.github ? () => {} : console.error,
+      values.quiet || values.github || agent ? () => {} : console.error,
     );
   } catch (error) {
     if (!options && github) return actionInputError(error);
-    if (!args.includes("--json") && !github) throw error;
+    if (!args.includes("--json") && !github && !agent) throw error;
     recordError(report, error.diagnosticCode ?? (options ? "runner-error" : "usage"), error);
-    if (!github) console.error("WasItMe: " + error.message);
+    if (!github && !agent) console.error("WasItMe: " + error.message);
   } finally {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
@@ -337,6 +344,10 @@ export async function main(argv, publish) {
       recordError(report, "json-write", error);
       output.exitCode = report.exitCode;
     }
+  }
+  if (agent) {
+    console.log(JSON.stringify(agentReport(output)));
+    return report;
   }
   if (github) {
     if (publish) {
