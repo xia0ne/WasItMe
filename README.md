@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.2.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.3.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -26,6 +26,7 @@
 | Did my uncommitted edits break a test? | `wasitme --base HEAD` | [Failures that pass on committed `HEAD`](#reading-the-results) |
 | Which tests depend on the files I edited? | `wasitme --changed --base HEAD` | [Related test files and selection scope](#run-tests-related-to-changes) |
 | Which failures are new on this branch? | `wasitme --only branch-only` | Persistent failures that pass on the base (the branch point by default) |
+| Which tests repeatedly pass on retry? | `wasitme history --flaky` | [Candidates across recorded runs](#local-test-history) |
 | Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
 | Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
 | What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
@@ -107,7 +108,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.2.0.tgz
+npm install --global --offline ./wasitme-1.3.0.tgz
 wasitme --version
 ```
 
@@ -259,6 +260,26 @@ Jest also supports JS and TS test files inside `__tests__` directories. Verifica
 Verification exits **0** when at least one fix is verified and all other executed cases pass on both sides. Exit **1** means no fix was reproduced or a current failure remains. Exit **2** takes precedence for incomplete comparisons and operational errors.
 
 JSON lists copied paths in `appliedTests`. For verification, read `verification` and `exitCode`. Each entry includes `runs.current`, `runs.base` and `reproduce`. The v1 `summary` and `failures` still describe initial failures. `--only` and `--fail-on` are available only for attribution.
+
+## Local test history
+
+Try `npm run demo -- history --flaky` in this checkout. The demo records two runs in a temporary repository. In both runs, `cold cache` fails once and passes on retry. The demo removes its history on exit.
+
+In your project, add `--record` to each run you want to save. Query the history from any directory in the repository.
+
+```bash
+wasitme --record --base HEAD
+wasitme history
+wasitme history --flaky
+wasitme history --regressions --limit 5 --json
+wasitme history clear  # Delete this repository's recorded runs across all worktrees
+```
+
+- `history` shows recent runs, newest first. `--regressions` lists each `branch-only` occurrence with its commits and, when available, the first failing commit found by `--bisect`.
+- `--flaky` groups by runner, Git-root-relative file and full test name. A candidate needs `retry-passed` in at least two separate recorded runs. The count measures how many runs showed this pattern. Test selection can vary between runs, so a failure rate cannot be inferred.
+- `--limit N` sets the number of rows displayed after aggregation (default 10). `history --json` returns a separate v1 object with `view`, `recordedRuns` and the matching array (`runs`, `flaky` or `regressions`). `history clear --json` returns the number removed in `cleared`.
+
+WasItMe keeps the latest 100 summaries under `<git-common-dir>/wasitme-history-v1`. Linked worktrees share the history. Separate clones have independent histories. Records include commit IDs, run settings, counts, duration, exit code, diagnostic codes and failure paths, names and verdicts before `--only` filtering. Raw errors, logs and command arguments are omitted. A successful write adds `recordedAt` to the test JSON. A write failure preserves the analysis and returns exit 2 with a `history-write` diagnostic.
 
 ## Project defaults
 

@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.3.0 · Private release
+
+- Added `--record` to save a local summary before output filtering. Linked worktrees share the latest 100 runs. Successful writes add `recordedAt` to v1 test reports.
+- Added `wasitme history` to inspect recent runs, `--regressions` to trace branch-only failures and `--flaky` to find tests that passed on retry in at least two recorded runs. Try `npm run demo -- history --flaky`.
+- Added `--limit` and `--json` for history queries and `wasitme history clear` to remove this repository's records.
+
 ## 1.2.0 · Private release
 
 - Added `--changed` for Vitest and Jest. The initial run selects tests related to changes since the resolved Git base. Retries, fix verification and bisection use concrete test files.

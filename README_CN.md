@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.2.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.3.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -26,6 +26,7 @@
 | 未提交的改动让哪些测试失败了？ | `wasitme --base HEAD` | [本地失败、在 `HEAD` 通过的用例](#怎么看结果) |
 | 哪些测试依赖我改过的文件？ | `wasitme --changed --base HEAD` | [关联测试文件和实际运行范围](#按改动筛选测试) |
 | 当前分支新增了哪些失败？ | `wasitme --only branch-only` | 默认对照分叉点，只显示基线上通过的失败用例 |
+| 哪些测试反复出现重试才通过的情况？ | `wasitme history --flaky` | [多次记录中出现的不稳定候选用例](#本地测试历史) |
 | 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
 | 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
 | PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
@@ -107,7 +108,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.2.0.tgz
+npm install --global --offline ./wasitme-1.3.0.tgz
 wasitme --version
 ```
 
@@ -259,6 +260,26 @@ Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时
 至少一条用例验证修复，且其余实际执行的用例两边都通过时，退出码为 **0**。没有复现问题或当前仍有失败时返回 **1**。无法判断或运行异常时优先返回 **2**。
 
 JSON 的 `appliedTests` 列出已复制的路径。验证修复时查看 `verification` 和 `exitCode`，每条记录含 `runs.current`、`runs.base` 和 `reproduce`。v1 的 `summary` 和 `failures` 仍记录首次失败的归因结果。`--only` 和 `--fail-on` 仅用于失败归因。
+
+## 本地测试历史
+
+在本仓库运行 `npm run demo -- history --flaky`。演示会在临时仓库记录两次运行。两次运行中，`cold cache` 都在首次执行时失败，重试后通过。演示结束时会自动清理记录。
+
+在自己的项目里，给需要保存的每次运行加上 `--record`。可以从仓库内任意目录查询历史。
+
+```bash
+wasitme --record --base HEAD
+wasitme history
+wasitme history --flaky
+wasitme history --regressions --limit 5 --json
+wasitme history clear  # 删除本仓库所有 worktree 共享的运行记录
+```
+
+- `history` 按时间从新到旧列出运行摘要。`--regressions` 逐次列出 `branch-only` 用例和对应提交。如果 `--bisect` 找到了首次失败的提交，也会一并显示。
+- `--flaky` 按测试框架、相对 Git 根目录的文件路径和完整用例名分组。至少两次独立记录中出现 `retry-passed` 的用例才会入选。计数表示出现该现象的运行次数。每次选取的测试范围可能不同，因此无法据此推算失败率。
+- `--limit N` 限制汇总后的显示条数，默认 10 条。`history --json` 返回独立的 v1 对象，包含 `view`、`recordedRuns` 和对应的数组（`runs`、`flaky` 或 `regressions`）。`history clear --json` 用 `cleared` 返回删除条数。
+
+WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要。同一仓库的多个 worktree 共享记录，各个独立克隆的历史互相隔离。记录包含提交 ID、运行设置、统计、耗时、退出码、诊断码，以及 `--only` 筛选前的失败用例路径、名称和判定结果，省略原始错误、日志和命令参数。写入成功时，测试 JSON 会增加 `recordedAt` 字段。写入失败会保留分析结果，返回退出码 2 和 `history-write` 诊断。
 
 ## 项目默认配置
 
