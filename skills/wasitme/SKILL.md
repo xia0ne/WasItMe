@@ -8,6 +8,7 @@ description: Triage Vitest or Jest failures in a Git project with WasItMe. Use t
 Use a supplied report when it covers the requested revision, runner and test scope. Otherwise run WasItMe in the target project with its installed dependencies. Use the linked CLI or replace `wasitme` with `node /path/to/WasItMe/bin/wasitme.js` from the available checkout.
 
 - For uncommitted changes, run `wasitme --quiet --json --base HEAD`. This includes other edits in the worktree.
+- When asked to run only affected tests, add `--changed` before the separator. Use `-t` for Jest names and omit positional Jest paths. Check `changed.mode`, `changed.reason` and `changed.testFiles`. A `related` run covers the runner's dependency graph, `full` covers the selected scope, and `none` skips the runner. Report a zero-test result explicitly.
 - Check `wasitme.config.json` at the Git root for the configured base, runner, retries, timeout and failure policy. Explicit flags override defaults. For a whole branch, omitting `--base` uses the merge base only when no base is configured. An explicit ref selects its exact commit.
 - Check the project test script. Vitest is the default. For Jest, add `--runner jest` before the separator or run `-- jest src/cart.test.js -t subtotal`. Preserve any required wrapper with `--runner jest -- npm test`.
 - Preserve the requested test scope. Put file filters before runner flags, for example `-- vitest run src/cart.test.ts -t subtotal`.

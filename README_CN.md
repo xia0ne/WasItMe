@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.1.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.2.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -24,6 +24,7 @@
 | 想排查什么 | 在目标项目里运行 | 重点看什么 |
 | --- | --- | --- |
 | 未提交的改动让哪些测试失败了？ | `wasitme --base HEAD` | [本地失败、在 `HEAD` 通过的用例](#怎么看结果) |
+| 哪些测试依赖我改过的文件？ | `wasitme --changed --base HEAD` | [关联测试文件和实际运行范围](#按改动筛选测试) |
 | 当前分支新增了哪些失败？ | `wasitme --only branch-only` | 默认对照分叉点，只显示基线上通过的失败用例 |
 | 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
 | 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
@@ -93,7 +94,7 @@ wasitme --help
 
 默认使用 Vitest。直接传入 `-- jest` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest` 或 `vitest`。
 
-WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 `--onlyChanged` 等按变更筛选的选项会与对照流程冲突。
+WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 Jest 的 `--onlyChanged` 会与对照流程冲突。按改动筛选测试时，把 `--changed` 放在分隔符前传给 WasItMe。
 
 如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `jest` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
 
@@ -106,7 +107,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.1.0.tgz
+npm install --global --offline ./wasitme-1.2.0.tgz
 wasitme --version
 ```
 
@@ -124,6 +125,27 @@ wasitme --version
 | `baseline` | 拉取目标分支历史，再用 `--base` 指定基线。排查未提交的改动时可用 `--base HEAD`。 |
 | `runner` | 核对框架选择并安装目标项目的测试依赖。 |
 | `dependencies` | 检查报错中指定的包和已安装的工作区链接。 |
+
+## 按改动筛选测试
+
+在本仓库运行 `npm run demo -- --changed`。演示只改动 `cart.js`，因此会运行导入它的 `math.test.js`，跳过 `tax.test.js` 里无关的历史失败。
+
+```bash
+wasitme --changed --base HEAD
+wasitme --changed --bisect -- vitest run src/cart.test.ts
+wasitme --changed --verify-fix --base HEAD -- jest -t subtotal
+wasitme --changed --workspace @shop/web --json -- pnpm test
+```
+
+WasItMe 在启动测试前解析基线，默认比较分叉点与当前工作区，包含已暂存、未暂存和未被忽略的未跟踪文件。只看本地改动时用 `--base HEAD`。首轮将基线 SHA 传给 Vitest 的 `--changed` 或 Jest 的 `--changedSince`。重试、基线对照和二分定位会直接运行需要比较的测试文件。Jest 支持用 `-t` 筛选用例名。传入文件路径会让 Jest 关闭改动筛选，因此显式路径和 `--changed` 需二选一。
+
+| JSON 字段 `changed.mode` | 实际运行范围 |
+| --- | --- |
+| `related` | 测试框架根据依赖图选取测试文件。动态导入和运行时读取的文件可能漏选，需要完整检查时可省略 `--changed`。 |
+| `full` | 按选定的工作区和框架筛选条件运行完整范围。`changed.reason` 会说明原因，例如文件删除、共享配置变化、Git 路径转义、基线不在 `HEAD` 祖先链上，或 Jest 包外文件发生改动。 |
+| `none` | 工作区与基线一致，跳过测试进程。 |
+
+`changed.files` 列出相对 Git 根目录的改动路径，`changed.testFiles` 列出首轮报告中包含用例的测试文件，路径相对测试运行目录。工作区无改动或框架成功筛选出零个关联测试时，失败归因模式返回 0。`--verify-fix` 需要实际执行用例，这两种情况都会返回 2。GitHub Action 可设置 `changed: 'true'`，并结合 `changed-mode` 和 `total` 判断运行范围。
 
 ## npm 和 pnpm 工作区
 

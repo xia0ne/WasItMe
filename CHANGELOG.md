@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.2.0 · Private release
+
+- Added `--changed` for Vitest and Jest. The initial run selects tests related to changes since the resolved Git base. Retries, fix verification and bisection use concrete test files.
+- Added `changed` to v1 JSON reports, with changed paths, test files and a reason when the full scope runs. Terminal and Markdown summaries distinguish clean checkouts from runs with zero related tests.
+- Added the GitHub Action input `changed` and output `changed-mode`. Try `npm run demo -- --changed` to see a cart regression isolated from an unrelated tax failure.
+
 ## 1.1.0 · Private release
 
 - Added `--bisect` to locate each stable branch-only regression on the first-parent history of `HEAD`. The search shares checkouts across tests and reports the last passing commit, first failing commit, subject and author.

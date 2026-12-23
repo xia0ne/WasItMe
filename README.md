@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.1.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.2.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -24,6 +24,7 @@
 | Question | Run in your project | What to look for |
 | --- | --- | --- |
 | Did my uncommitted edits break a test? | `wasitme --base HEAD` | [Failures that pass on committed `HEAD`](#reading-the-results) |
+| Which tests depend on the files I edited? | `wasitme --changed --base HEAD` | [Related test files and selection scope](#run-tests-related-to-changes) |
 | Which failures are new on this branch? | `wasitme --only branch-only` | Persistent failures that pass on the base (the branch point by default) |
 | Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
 | Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
@@ -93,7 +94,7 @@ wasitme --help
 
 WasItMe defaults to Vitest. A direct `-- jest` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest` or `vitest`.
 
-Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and change-based selection such as `--onlyChanged` conflict with the comparison.
+Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and Jest's `--onlyChanged` conflict with the comparison. Pass `--changed` to WasItMe before the separator.
 
 Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `jest`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
 
@@ -106,7 +107,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.1.0.tgz
+npm install --global --offline ./wasitme-1.2.0.tgz
 wasitme --version
 ```
 
@@ -124,6 +125,27 @@ Doctor returns 0 when every check passes and 2 on a failed check. Its JSON conta
 | `baseline` | Fetch the target history, then check the exact ref with `--base`. For local edits use `--base HEAD`. |
 | `runner` | Check the runner selection and install the project's test dependencies. |
 | `dependencies` | Check installed workspace links and the package named in the diagnostic. |
+
+## Run tests related to changes
+
+Try `npm run demo -- --changed` here. Editing `cart.js` selects `math.test.js`, which imports it. The unrelated failure in `tax.test.js` stays outside the run.
+
+```bash
+wasitme --changed --base HEAD
+wasitme --changed --bisect -- vitest run src/cart.test.ts
+wasitme --changed --verify-fix --base HEAD -- jest -t subtotal
+wasitme --changed --workspace @shop/web --json -- pnpm test
+```
+
+WasItMe resolves the base before running tests. By default it compares the branch point with the current working tree, including staged, unstaged and non-ignored untracked files. Use `--base HEAD` for local edits. The initial run uses Vitest's `--changed` or Jest's `--changedSince` with the resolved SHA. Retries, baseline runs and bisection target the files selected for comparison. Jest accepts `-t` for names here. Positional paths disable its change filter, so choose either `--changed` or explicit Jest paths.
+
+| JSON `changed.mode` | Scope |
+| --- | --- |
+| `related` | The runner uses its dependency graph to select test files. Dynamic imports and files read at runtime can escape detection. Omit `--changed` for a full check. |
+| `full` | WasItMe keeps your workspace and runner filters and runs that whole scope. See `changed.reason` for the cause, such as deleted files, shared configuration, Git-quoted paths, a base outside the ancestry of `HEAD` or changes outside a Jest package. |
+| `none` | The working tree matches the base. WasItMe skips the runner. |
+
+`changed.files` lists paths relative to the Git root. `changed.testFiles` lists files with reported cases relative to the runner directory. A clean diff or a successful selection with zero related tests exits 0 in attribution mode. `--verify-fix` requires executed cases and exits 2 for either empty result. In GitHub Actions, use `changed: 'true'` and read `changed-mode` alongside `total`.
 
 ## npm and pnpm workspaces
 
