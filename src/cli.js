@@ -8,6 +8,7 @@ import { history, recordingContext, recordRun, retryHistory } from "./history.js
 import { renderHtml } from "./html.js";
 import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
+import { diagnose } from "./diagnose.js";
 import { doctor } from "./doctor.js";
 import pkg from "../package.json" with { type: "json" };
 import { githubReport } from "./github.js";
@@ -35,6 +36,7 @@ const help =
   "                     also-on-base, retry-passed, unknown (display only)\n" +
   "  --fail-on <list>   Fail on any (default) or selected verdicts, e.g. branch-only,unknown\n" +
   "  --timings          Break down test, Git, dependency and cleanup time\n" +
+  "  --diagnose         Group similar initial failures and suggest checks\n" +
   "  --cache            Reuse verified workspace dependencies for the same base\n" +
   "  --record           Save a local summary for wasitme history\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
@@ -88,6 +90,7 @@ function parseOptions(args, program, inspecting) {
       "fail-on": { type: "string" },
       quiet: { type: "boolean" },
       timings: { type: "boolean" },
+      diagnose: { type: "boolean" },
       cache: { type: "boolean" },
       record: { type: "boolean" },
       verbose: { type: "boolean" },
@@ -272,6 +275,7 @@ export async function main(argv, publish) {
         failures: report.failures.filter((test) => only.includes(test.verdict)),
       }
     : report;
+  if (values.diagnose) output.diagnosis = diagnose(output.failures);
   if (values.report) {
     try {
       writeFileSync(values.report, render(output, true, { timings: values.timings }) + "\n", { flag: "wx" });

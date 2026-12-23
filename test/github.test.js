@@ -33,7 +33,7 @@ test("GitHub annotations use workspace paths and distinguish tolerated failures 
   const repo = workspaceFixture("npm");
   t.after(repo.cleanup);
   const result = action(repo, {
-    base: "HEAD", workspace: "@shop/web", "fail-on": "unknown", timings: "true",
+    base: "HEAD", workspace: "@shop/web", "fail-on": "unknown", timings: "true", diagnose: "true",
     command: JSON.stringify(["vitest", "run", "cart.test.js", "-t", "cart total"]),
   });
   assert.equal(result.status, 0, result.stdout);
@@ -41,6 +41,7 @@ test("GitHub annotations use workspace paths and distinguish tolerated failures 
   assert.match(result.output, /failed=1\nbranch-only=1/);
   assert.ok(result.output.includes("base-sha=" + repo.git("rev-parse", "HEAD")));
   assert.match(result.summary, /Stage timings/);
+  assert.match(result.summary, /Failure patterns \(1\)/);
   assert.doesNotMatch(result.summary + result.stdout, /AssertionError|Running tests/);
   const blocked = action(repo, {
     base: "HEAD", "working-directory": join(basename(repo.cwd), "packages/web"),

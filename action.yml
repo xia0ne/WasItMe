@@ -30,6 +30,8 @@ inputs:
     description: Overlay failing test files on baseline code
   timings:
     description: Include stage timings in the step summary
+  diagnose:
+    description: Group similar initial failures and suggest checks in the step summary
   cache:
     description: Reuse workspace dependencies on the same machine
   no-config:

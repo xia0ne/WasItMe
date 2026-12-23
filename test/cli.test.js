@@ -41,6 +41,7 @@ test("a green npm test run does not need a valid base", (t) => {
   assert.deepEqual(report.failOn, ["any"]);
   assert.equal(report.exitCode, 0);
   assert.deepEqual(report.failures, []);
+  assert.equal(report.diagnosis, undefined);
 });
 
 function repaired(t) {
@@ -581,6 +582,32 @@ test("--only filters JSON and saved Markdown while hidden unknowns still exit 2"
   assert.match(markdown, /Showing 1 of 2/);
   assert.match(markdown, /math\.test\.js:1/);
   assert.doesNotMatch(markdown, /new tax|AssertionError/);
+});
+
+test("--diagnose groups only visible failures while hidden failures still gate the run", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  const source = "import {test} from 'vitest';\n" +
+    "test('hidden', () => {throw Error('secret ECONNREFUSED')});\n" +
+    "test('one', () => {});\n" +
+    "test('two', () => {});";
+  repo.write("math.test.js", source);
+  repo.git("commit", "--no-gpg-sign", "-qam", "Existing failure");
+  repo.write("math.test.js", source.replaceAll("{}", "{throw Error('secret ECONNREFUSED')}"));
+  const result = run(repo, "--base=HEAD", "--diagnose", "--only=branch-only", "--fail-on=also-on-base", "--report=out.md");
+  assert.equal(result.status, 1, result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.summary.failed, 3);
+  assert.deepEqual(report.failures.map((test) => test.name), ["one", "two"]);
+  assert.equal(report.diagnosis.length, 1);
+  const [pattern] = report.diagnosis;
+  assert.equal(pattern.category, "connection");
+  assert.equal(pattern.match, "exact");
+  assert.deepEqual(pattern.members, [0, 1]);
+  assert.match(pattern.hint, /changed test lines/);
+  const markdown = readFileSync(join(repo.cwd, "out.md"), "utf8");
+  assert.match(markdown, /2 failures · exact match/);
+  assert.doesNotMatch(markdown + JSON.stringify(pattern), /secret|ECONNREFUSED|hidden/);
 });
 
 test("quiet terminal mode keeps the verdict counts and suppresses details and progress", (t) => {

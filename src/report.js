@@ -167,6 +167,21 @@ export function deltaLine(delta) {
     signed(delta.retryPassed) + " passed on retry · " + signed(delta.inconclusive) + " inconclusive";
 }
 
+function appendDiagnosis(lines, report, markdown, quiet) {
+  const title = "Failure patterns (" + report.diagnosis.length + ")";
+  lines.push("", markdown ? "**" + title + "**" : title);
+  const format = markdown ? code : clean;
+  for (const { category, match, members, hint } of report.diagnosis) {
+    const count = match === "single" ? "1 failure" : members.length + " failures · " + match + " match";
+    lines.push("- " + category + " · " + count + " — " + hint);
+    if (quiet && !markdown) continue;
+    for (const index of members) {
+      const { file, name } = report.failures[index];
+      lines.push((markdown ? "  - " : "    ") + format(file + " › " + name));
+    }
+  }
+}
+
 function headingLines(report, markdown, { quiet, verbose, timings }) {
   const { failures, total, base, problems } = report;
   const failed = report.totalFailures ?? failures.length;
@@ -234,6 +249,7 @@ export function render(report, markdown = false, options = {}) {
   const { failures, problems, verification } = report;
   const { quiet, verbose, noColor, width = process.stdout.columns || 100 } = options;
   const lines = headingLines(report, markdown, options);
+  if (report.diagnosis?.length) appendDiagnosis(lines, report, markdown, quiet);
   const colored = !markdown && !noColor && process.stdout.isTTY;
   const groups = verification ? verificationLabels : labels;
   for (const [verdict, [label, color]] of Object.entries(groups)) {

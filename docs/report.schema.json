@@ -104,6 +104,23 @@
       }
     },
     "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" } },
+    "diagnosis": {
+      "description": "Initial failures grouped by error pattern when --diagnose is enabled, largest group first.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["category", "match", "members", "hint"],
+        "properties": {
+          "category": { "enum": ["assertion", "timeout", "connection", "module", "runtime", "other"] },
+          "match": { "enum": ["single", "exact", "normalized"] },
+          "members": {
+            "description": "Zero-based indexes into this report's failures array after --only filtering.",
+            "type": "array", "items": { "$ref": "#/$defs/count" }, "minItems": 1, "uniqueItems": true
+          },
+          "hint": { "type": "string" }
+        }
+      }
+    },
     "verification": { "type": "array", "items": { "$ref": "#/$defs/verification" } },
     "problems": { "type": "array", "items": { "type": "string" } },
     "diagnostics": {
