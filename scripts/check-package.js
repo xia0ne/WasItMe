@@ -82,6 +82,18 @@ function checkWorkspace(manager, runner, verify, validate) {
 
 try {
   const validate = install();
+  const project = fixture("import { test, expect } from '@playwright/test'; test('total', () => expect(4).toBe(4));", "playwright");
+  try {
+    project.write("wasitme.config.json", JSON.stringify({ runner: "playwright", base: "HEAD" }));
+    execFileSync(cli, ["doctor"], { cwd: project.cwd });
+    project.write("math.test.js", "import { test, expect } from '@playwright/test'; test('total', () => expect(5).toBe(4));");
+    const report = compare(project, ["--", "npm", "test"], validate, 1);
+    assert.equal(report.runner, "playwright");
+    assert.equal(report.failures[0].verdict, "branch-only");
+    console.log("single package playwright doctor and regression");
+  } finally {
+    project.cleanup();
+  }
   for (const runner of ["vitest", "jest"]) {
     const imports = runner === "vitest" ? "import { test, expect } from 'vitest';" : "";
     const repo = fixture(imports + "test('total', () => expect(4).toBe(4));", runner);

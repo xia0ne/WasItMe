@@ -15,13 +15,13 @@ import { githubReport } from "./github.js";
 import { parseVerdicts, render } from "./report.js";
 
 const help =
-  "WasItMe · Check Vitest or Jest failures against Git\n\n" +
-  "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n" +
+  "WasItMe · Check Vitest, Jest or Playwright Test failures against Git\n\n" +
+  "  wasitme [options] [-- vitest run | jest | playwright test | npm test | pnpm test | yarn test]\n" +
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
   "  wasitme history [--flaky | --regressions | --trend] [--limit N] [--json]\n" +
   "  wasitme history clear [--json]  Clear this repository's recorded runs\n\n" +
-  "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
+  "  --runner <name>    vitest (default), jest or playwright, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --changed          Select tests related to Git changes since the baseline\n" +

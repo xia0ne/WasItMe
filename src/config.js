@@ -30,7 +30,7 @@ export function projectDefaults(values, program) {
       throw new Error(filename + ": invalid " + key + ". " + (field.description ?? "Expected a schema path."));
     }
   }
-  if (program !== "jest" && program !== "vitest") values.runner ??= config.runner;
+  if (!schema.properties.runner.enum.includes(program)) values.runner ??= config.runner;
   values.base ??= config.base;
   if (config.retries !== undefined) values.retries ??= String(config.retries);
   if (config.baseRetries !== undefined) values["base-retries"] ??= String(config.baseRetries);

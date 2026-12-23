@@ -196,6 +196,7 @@ export function parseResults(report, cwd, format) {
       }
       if (status === "failed") suiteHasFailedTest = true;
       const test = { file, name, status, ...testDetails(item, file, root, variants, format) };
+      if (item.selector) test.selector = item.selector;
       if (item.invocations > 1) test.retried = true;
       if (Number.isFinite(item.duration) && item.duration >= 0) test.durationMs = item.duration;
       tests.push(test);

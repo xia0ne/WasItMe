@@ -12,13 +12,13 @@ function sharedInput(file) {
 function fallbackReason(base, cwd, runner, files, deleted) {
   if (deleted.length) return "A file was deleted or renamed";
   if (files.some(sharedInput)) return "A shared project input changed";
-  // Both runners read newline-delimited Git output and diff base...HEAD.
+  // Some runners read newline-delimited Git output and diff base...HEAD.
   if (files.some((file) => /[^ -~]|["\\]/.test(file))) return "Git may quote a changed path";
   if (!isHeadAncestor(base)) return "The baseline is outside HEAD's ancestry";
-  if (runner.id === "jest") {
+  if (runner.id === "jest" || runner.id === "playwright") {
     const prefix = relative(gitRoot(), cwd);
     if (prefix && files.some((file) => !file.startsWith(prefix + "/"))) {
-      return "Jest may miss dependencies outside the selected directory";
+      return runner.label + " may miss dependencies outside the selected directory";
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "wasitme",
   "version": "1.6.0",
-  "description": "Compare Vitest and Jest failures against Git and verify regression fixes.",
+  "description": "Compare Vitest, Jest and Playwright Test failures against Git and verify regression fixes.",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -31,6 +31,7 @@
     "bench": "node scripts/bench.js"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "ajv": "8.20.0",
     "jest": "30.5.2",
     "pnpm": "10.34.10",

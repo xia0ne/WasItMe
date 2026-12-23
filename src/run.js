@@ -3,18 +3,19 @@ import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { jest } from "./jest.js";
+import { playwright } from "./playwright.js";
 import { vitest } from "./vitest.js";
 
 function runnerError(diagnosticCode, message) {
   return Object.assign(new Error(message), { diagnosticCode });
 }
 
-const runners = { vitest, jest };
+const runners = { vitest, jest, playwright };
 
 export function selectRunner(command, requested, cwd = process.cwd()) {
   const [program] = command;
   if (requested !== undefined && !Object.hasOwn(runners, requested)) {
-    throw runnerError("usage", "--runner expects vitest or jest.");
+    throw runnerError("usage", "--runner expects vitest, jest or playwright.");
   }
   if (Object.hasOwn(runners, program)) {
     if (requested && requested !== program) {
@@ -23,7 +24,7 @@ export function selectRunner(command, requested, cwd = process.cwd()) {
     return runners[program];
   }
   if (program && !["npm", "pnpm", "yarn"].includes(program)) {
-    throw runnerError("usage", "Supported commands: vitest run, jest, npm test, pnpm test, yarn test.");
+    throw runnerError("usage", "Supported commands: vitest run, jest, playwright test, npm test, pnpm test, yarn test.");
   }
   if (requested) return runners[requested];
   // Only infer an unambiguous script. Wrappers can specify --runner explicitly.
@@ -31,6 +32,7 @@ export function selectRunner(command, requested, cwd = process.cwd()) {
   if (program && existsSync(manifest)) {
     const script = JSON.parse(readFileSync(manifest, "utf8")).scripts?.test;
     if (/^\s*jest(?:\s|$)/.test(script)) return jest;
+    if (/^\s*playwright\s+test(?:\s|$)/.test(script)) return playwright;
   }
   return vitest;
 }
@@ -52,7 +54,10 @@ export function findRunner(dir, runner) {
 function runnerArgs(runner, command) {
   const [program = runner.id, ...args] = command;
   const direct = program === runner.id;
-  if (args[0] === "run" && program !== "jest") args.shift();
+  if (direct && runner === playwright && command.length && args.shift() !== "test") {
+    throw runnerError("usage", "Expected playwright test.");
+  }
+  if (args[0] === "run" && (!direct || runner === vitest)) args.shift();
   if (!direct) {
     if (args.shift() !== "test") throw runnerError("usage", "Expected a package manager test script.");
     if (args[0] === "--") args.shift();
@@ -81,13 +86,16 @@ export function validateChangedCommand(runner, command) {
   }
 }
 
-function invocation(runner, command, files, output, changedBase) {
+function invocation(runner, command, files, output, changedBase, cwd) {
   const [program = runner.id] = command;
   const args = runnerArgs(runner, command);
-  if (changedBase) {
+  if (changedBase && runner === playwright) {
+    args.push("--only-changed=" + changedBase);
+  } else if (changedBase) {
     args.push((runner === jest ? "--changedSince=" : "--changed=") + changedBase, "--passWithNoTests");
   }
-  const flags = runner.arguments(args, files, output);
+  const flags = runner.arguments(args, files, output, cwd);
+  if (program === "playwright") flags.unshift("test");
   if (program === runner.id) return [program, ...flags];
   return [program, "test", ...(program === "npm" ? ["--"] : []), ...flags];
 }
@@ -96,6 +104,7 @@ export function reproduce(command, test, runner = selectRunner(command)) {
   const [program, ...args] = invocation(runner, command, [runner.target(test)]);
   const direct = program === runner.id;
   const argv = direct ? ["npx", "--no-install", program] : [program];
+  if (runner === playwright) return [...argv, ...args];
   if (direct && runner === vitest) argv.push("run");
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -171,7 +180,7 @@ async function waitForRunner(child, timeoutSeconds) {
 
 export async function run(command, cwd, output, files = [], timeoutSeconds, runner, changedBase) {
   runner ??= selectRunner(command, undefined, cwd);
-  const [program, ...args] = invocation(runner, command, files, output, changedBase);
+  const [program, ...args] = invocation(runner, command, files, output, changedBase, cwd);
   const direct = program === runner.id;
   if (direct) args.unshift(findRunner(cwd, runner));
   const env = {
@@ -184,6 +193,12 @@ export async function run(command, cwd, output, files = [], timeoutSeconds, runn
   if (program === "pnpm") {
     env.pnpm_config_verify_deps_before_run = "false";
     env.npm_config_verify_deps_before_run = "false";
+  }
+  if (runner === playwright) {
+    env.PLAYWRIGHT_JSON_OUTPUT_FILE = output;
+    env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE = output + ".last-run";
+    delete env.PWTEST_WATCH;
+    delete env.PWDEBUG;
   }
   // Never inherit a Git index or worktree override in the comparison checkout.
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete env[key];
@@ -209,8 +224,10 @@ export async function run(command, cwd, output, files = [], timeoutSeconds, runn
   try {
     const raw = JSON.parse(readFileSync(output, "utf8"));
     report = runner.parse(raw, cwd);
-    if (changedBase && code === 0 && raw?.success === true && raw.testResults?.length === 0 &&
-        raw.numTotalTests === 0 && !report.diagnostics.length) return report;
+    if (changedBase && code === 0 && !report.diagnostics.length) {
+      if (runner === playwright && !raw.suites.length) return report;
+      if (raw?.success === true && raw.testResults?.length === 0 && raw.numTotalTests === 0) return report;
+    }
   } catch (error) {
     throw runnerError("invalid-report", error.message);
   }

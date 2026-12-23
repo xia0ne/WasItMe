@@ -1,5 +1,5 @@
 name: WasItMe
-description: Compare Vitest or Jest failures against Git or verify a regression fix
+description: Compare Vitest, Jest or Playwright Test failures against Git or verify a regression fix
 inputs:
   working-directory:
     description: Directory to run in, relative to the checkout
@@ -11,7 +11,7 @@ inputs:
   bisect:
     description: Locate each branch-only regression on the first-parent path from base to HEAD
   runner:
-    description: vitest or jest
+    description: vitest, jest or playwright
   workspace:
     description: Package name or path from the Git root
   command:

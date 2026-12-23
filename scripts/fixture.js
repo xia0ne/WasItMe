@@ -16,7 +16,7 @@ export function fixture(source, runner = "vitest") {
     git("config", "user.name", "WasItMe Fixture");
     git("config", "user.email", "fixture@example.invalid");
     const type = runner === "jest" ? "commonjs" : "module";
-    const test = runner === "jest" ? "jest" : "vitest run";
+    const test = { jest: "jest", vitest: "vitest run", playwright: "playwright test" }[runner];
     write("package.json", JSON.stringify({ private: true, type, scripts: { test } }));
     write(".gitignore", "node_modules\n");
     write("math.test.js", source);

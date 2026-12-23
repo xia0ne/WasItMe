@@ -7,7 +7,7 @@
     "$schema": { "type": "string", "pattern": "\\S" },
     "runner": {
       "type": "string",
-      "enum": ["vitest", "jest"],
+      "enum": ["vitest", "jest", "playwright"],
       "description": "Test runner for direct invocations or package scripts."
     },
     "base": {
