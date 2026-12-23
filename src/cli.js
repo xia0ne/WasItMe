@@ -10,6 +10,8 @@ import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
 import { diagnose } from "./diagnose.js";
 import { doctor } from "./doctor.js";
+import { init } from "./init.js";
+import { browse } from "./terminal.js";
 import pkg from "../package.json" with { type: "json" };
 import { githubReport } from "./github.js";
 import { parseVerdicts, render } from "./report.js";
@@ -17,11 +19,12 @@ import { parseVerdicts, render } from "./report.js";
 const help =
   "WasItMe · Check Vitest, Jest or Playwright Test failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | jest | playwright test | npm test | pnpm test | yarn test]\n" +
+  "  wasitme init [--yes] [--dry-run] [--runner name] [--json]  Create project defaults\n" +
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
   "  wasitme history [--flaky | --regressions | --trend] [--limit N] [--json]\n" +
   "  wasitme history clear [--json]  Clear this repository's recorded runs\n\n" +
-  "  --runner <name>    vitest (default), jest or playwright, including for test scripts\n" +
+  "  --runner <name>    Override detection with vitest, jest or playwright\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
   "  --changed          Select tests related to Git changes since the baseline\n" +
@@ -42,6 +45,7 @@ const help =
   "  --record           Save a local summary for wasitme history\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
   "  --quiet            Hide progress and summarize terminal results\n" +
+  "  -i, --interactive  Search cases and inspect attempts in the terminal\n" +
   "  --no-color         Disable terminal colors\n" +
   "  --json             Print a machine-readable report\n" +
   "  --markdown         Print a pull request summary\n" +
@@ -91,6 +95,7 @@ function parseOptions(args, program, inspecting) {
       only: { type: "string" },
       "fail-on": { type: "string" },
       quiet: { type: "boolean" },
+      interactive: { type: "boolean", short: "i" },
       timings: { type: "boolean" },
       diagnose: { type: "boolean" },
       cache: { type: "boolean" },
@@ -131,6 +136,12 @@ function parseOptions(args, program, inspecting) {
     throw new Error("--github cannot be combined with --json, --markdown or --verbose.");
   }
   if (values.quiet && values.verbose) throw new Error("Choose --quiet or --verbose.");
+  if (values.interactive) {
+    if (values.json || values.github || values.markdown || values.verbose || values.quiet) {
+      throw new Error("--interactive requires standard terminal output.");
+    }
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("--interactive requires a terminal.");
+  }
   if (values.bisect && values["verify-fix"]) throw new Error("Choose --bisect or --verify-fix.");
   if (values.workspace && (values.workspace.length !== 1 || !values.workspace[0].trim())) {
     throw new Error("Specify one package name or path with --workspace.");
@@ -204,6 +215,7 @@ export function actionInputError(error) {
 }
 
 export async function main(argv, publish) {
+  if (argv[0] === "init") return init(argv.slice(1));
   if (argv[0] === "history") return history(argv.slice(1));
   if (argv[0] === "cache" && argv.length === 2 && ["status", "clear"].includes(argv[1])) {
     console.log(manageCache(tmpdir(), findGitRoot(), argv[1]));
@@ -343,10 +355,12 @@ export async function main(argv, publish) {
     if (report.changeWarning) console.error(stripVTControlCharacters(report.changeWarning));
   }
   const display = {
-    quiet: values.quiet, verbose: values.verbose, timings: values.timings, noColor: values["no-color"],
+    quiet: values.quiet || values.interactive, interactive: values.interactive,
+    verbose: values.verbose, timings: values.timings, noColor: values["no-color"],
   };
   console.log(
     values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
   );
+  if (values.interactive) await browse(output);
   return report;
 }

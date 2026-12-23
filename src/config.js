@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { findGitRoot } from "./workspace.js";
 import schema from "../docs/config.schema.json" with { type: "json" };
 
-const filename = "wasitme.config.json";
+export const filename = "wasitme.config.json";
 
 export function projectDefaults(values, program) {
   const root = findGitRoot();
@@ -15,6 +15,18 @@ export function projectDefaults(values, program) {
     if (error.code === "ENOENT") return;
     throw new Error(filename + ": " + error.message);
   }
+  validateConfig(config);
+  if (!schema.properties.runner.enum.includes(program)) values.runner ??= config.runner;
+  values.base ??= config.base;
+  if (config.retries !== undefined) values.retries ??= String(config.retries);
+  if (config.retryWorkers !== undefined) values["retry-workers"] ??= String(config.retryWorkers);
+  if (config.baseRetries !== undefined) values["base-retries"] ??= String(config.baseRetries);
+  if (config.timeout !== undefined) values.timeout ??= String(config.timeout);
+  if (!values["verify-fix"]) values["fail-on"] ??= config.failOn;
+  return filename;
+}
+
+export function validateConfig(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new Error(filename + " must be a JSON object.");
   }
@@ -34,12 +46,4 @@ export function projectDefaults(values, program) {
       throw new Error(filename + ": invalid " + key + ". " + (field.description ?? "Expected a schema path."));
     }
   }
-  if (!schema.properties.runner.enum.includes(program)) values.runner ??= config.runner;
-  values.base ??= config.base;
-  if (config.retries !== undefined) values.retries ??= String(config.retries);
-  if (config.retryWorkers !== undefined) values["retry-workers"] ??= String(config.retryWorkers);
-  if (config.baseRetries !== undefined) values["base-retries"] ??= String(config.baseRetries);
-  if (config.timeout !== undefined) values.timeout ??= String(config.timeout);
-  if (!values["verify-fix"]) values["fail-on"] ??= config.failOn;
-  return filename;
 }

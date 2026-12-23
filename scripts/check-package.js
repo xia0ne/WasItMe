@@ -29,6 +29,13 @@ function install() {
   return new Ajv().compile(schema);
 }
 
+function initialize(repo, runner) {
+  const result = JSON.parse(execFileSync(cli, ["init", "--yes", "--base=HEAD", "--json"], { cwd: repo.cwd }));
+  assert.equal(result.written, true);
+  assert.equal(result.config.runner, runner);
+  execFileSync(cli, ["doctor"], { cwd: repo.cwd });
+}
+
 function compare(repo, args, validate, expectedExit) {
   const before = repo.git("status", "--porcelain");
   const worktrees = repo.git("worktree", "list", "--porcelain");
@@ -86,8 +93,7 @@ try {
   const validate = install();
   const project = fixture("import { test, expect } from '@playwright/test'; test('total', () => expect(4).toBe(4));", "playwright");
   try {
-    project.write("wasitme.config.json", JSON.stringify({ runner: "playwright", base: "HEAD" }));
-    execFileSync(cli, ["doctor"], { cwd: project.cwd });
+    initialize(project, "playwright");
     project.write("math.test.js", "import { test, expect } from '@playwright/test'; test('total', () => expect(5).toBe(4));");
     const html = join(temp, "report.html");
     const json = join(temp, "report.json");
@@ -109,8 +115,7 @@ try {
     const imports = runner === "vitest" ? "import { test, expect } from 'vitest';" : "";
     const repo = fixture(imports + "test('total', () => expect(4).toBe(4));", runner);
     try {
-      repo.write("wasitme.config.json", JSON.stringify({ runner, base: "HEAD" }));
-      execFileSync(cli, ["doctor"], { cwd: repo.cwd });
+      initialize(repo, runner);
       const green = compare(repo, [], validate, 0);
       assert.equal(green.total, 1);
       assert.equal(green.base, null);

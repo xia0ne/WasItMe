@@ -97,7 +97,21 @@ function errorLines(message, verbose, width) {
   return preview;
 }
 
-function terminalDetails(test, { verbose, width, cwd }) {
+export function testLocation(test) {
+  const file = test.line ? test.file + ":" + test.line : test.file;
+  return test.failureLine ? file + " (failure at line " + test.failureLine + ")" : file;
+}
+
+export function testDetails(test, { verbose, width, cwd, quiet }) {
+  const lines = [];
+  const note = changeNote(test, verbose);
+  if (note) lines.push("    " + clean(note));
+  if (!quiet) lines.push(...attemptLines(test, verbose, Math.max(24, width), cwd));
+  if (test.bisect) lines.push(...bisectLines(test.bisect, false));
+  return lines;
+}
+
+function attemptLines(test, verbose, width, cwd) {
   const lines = [];
   if (test.reason) lines.push(clean(test.reason));
   const attempts = [];
@@ -260,25 +274,21 @@ export function render(report, markdown = false, options = {}) {
     if (!quiet || markdown) lines.push("");
     if (markdown) lines.push("**" + label + " (" + group.length + ")**");
     else lines.push(colored ? styleText(color, title) : title);
+    if (options.interactive) continue;
     for (const test of group) {
       if (quiet && !markdown && !test.bisect) continue;
-      const file = test.line ? test.file + ":" + test.line : test.file;
-      const at = test.failureLine ? file + " (failure at line " + test.failureLine + ")" : file;
-      const note = changeNote(test, verbose && !markdown);
+      const at = testLocation(test);
       if (markdown) {
-        const fields = [at + " › " + test.name, note, test.reason].filter(Boolean);
+        const fields = [at + " › " + test.name, changeNote(test, false), test.reason].filter(Boolean);
         lines.push("- " + fields.map(code).join(" · "));
+        if (test.bisect) lines.push(...bisectLines(test.bisect, true));
       } else {
         const name = clean(test.name);
         const location = clean(at);
         if (name.length + location.length + 7 > width) lines.push("  " + name, "    " + location);
         else lines.push("  " + name + "  ·  " + location);
-        if (note) lines.push("    " + clean(note));
-        if (!quiet) lines.push(...terminalDetails(test, {
-          verbose, width: Math.max(24, width), cwd: report.workspace?.cwd,
-        }));
+        lines.push(...testDetails(test, { verbose, quiet, width, cwd: report.workspace?.cwd }));
       }
-      if (test.bisect) lines.push(...bisectLines(test.bisect, markdown));
     }
   }
   if (report.changeWarning && !markdown) lines.push("", "  ! " + clean(report.changeWarning));
