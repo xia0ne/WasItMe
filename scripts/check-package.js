@@ -49,7 +49,7 @@ function checkWorkspace(manager, runner, verify, validate) {
   const repo = workspaceFixture(manager, runner, verify);
   try {
     const bisect = !verify && manager === "pnpm";
-    const args = ["--workspace=@shop/web", bisect ? "--base=HEAD^" : "--base=HEAD", "--timings", "--cache"];
+    const args = ["--workspace=@shop/web", bisect ? "--base=HEAD^" : "--base=HEAD", "--timings", "--cache", "--record"];
     if (manager === "pnpm") args.push("--changed");
     if (bisect) {
       repo.git("commit", "--no-gpg-sign", "-qam", "Break cart totals");
@@ -62,6 +62,13 @@ function checkWorkspace(manager, runner, verify, validate) {
     assert.equal(report.workspace.path, "packages/web");
     const [test] = report.verification ?? report.failures;
     assert.equal(test.verdict, verify ? "verified-fix" : "branch-only");
+    const history = JSON.parse(execFileSync(cli, ["history", "--json"], { cwd: repo.web }));
+    assert.equal(history.runs.length, 1);
+    const [saved] = history.runs;
+    assert.equal(saved.recordedAt, report.recordedAt);
+    assert.deepEqual(saved.summary, report.summary);
+    if (verify) assert.equal(saved.verifiedFixes, 1);
+    else assert.equal(saved.failures[0].file, "packages/web/cart.test.js");
     if (bisect) assert.equal(test.bisect.firstBad.sha, repo.git("rev-parse", "HEAD"));
     if (manager === "pnpm") {
       assert.equal(report.changed.mode, runner === "jest" ? "full" : "related");

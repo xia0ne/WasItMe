@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { main } from "../src/cli.js";
-import { fixture } from "./fixture.js";
+import { cli, fixture } from "./fixture.js";
 import { workspaceFixture } from "./workspace-fixture.js";
 
 const cwd = process.cwd();
@@ -74,6 +76,22 @@ function commitRegression(repo) {
   return bad;
 }
 
+function recordExamples() {
+  // Start each comparison cold so the same test passes on its first retry.
+  for (let i = 0; i < 2; i++) {
+    rmSync("cache", { force: true });
+    const result = spawnSync(process.execPath, [cli, "--record", "--base=HEAD", "--fail-on=branch-only", "--quiet", "--json"], {
+      encoding: "utf8", timeout: 60000,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 1) throw new Error(result.stderr || result.stdout);
+    const { recordedAt, summary } = JSON.parse(result.stdout);
+    if (!recordedAt || summary.retryPassed !== 1 || summary.branchOnly !== 1) {
+      throw new Error("Expected a saved cart regression and a retry pass.");
+    }
+  }
+}
+
 const repo = values.workspace
   ? workspaceFixture(program === "pnpm" ? "pnpm" : "npm", runner, verify)
   : fixture(verify ? control : (bisect || changed) ? cart : tests, runner);
@@ -81,8 +99,12 @@ try {
   if (!values.workspace) prepareCart(repo);
   const expectedBad = bisect && commitRegression(repo);
   process.chdir(repo.cwd);
-  const report = await main(["--base", bisect ? "cart-base" : "HEAD", ...args]);
-  if (report && bisect) {
+  const showHistory = args[0] === "history";
+  if (showHistory) recordExamples();
+  const report = await main(showHistory ? args : ["--base", bisect ? "cart-base" : "HEAD", ...args]);
+  if (showHistory) {
+    process.exitCode = report?.exitCode ?? 0;
+  } else if (report && bisect) {
     if (report.problems.length || report.failures[0]?.bisect?.firstBad?.sha !== expectedBad) process.exitCode = 1;
   } else if (report?.verification) {
     process.exitCode = report.exitCode;
