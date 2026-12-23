@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.4.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.5.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -108,7 +108,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.4.0.tgz
+npm install --global --offline ./wasitme-1.5.0.tgz
 wasitme --version
 ```
 
@@ -272,12 +272,14 @@ wasitme --record --base HEAD
 wasitme history
 wasitme history --flaky
 wasitme history --regressions --limit 5 --json
+wasitme history --trend --limit 10
 wasitme history clear  # Delete this repository's recorded runs across all worktrees
 ```
 
 - `history` shows recent runs, newest first. `--regressions` lists each `branch-only` occurrence with its commits and, when available, the first failing commit found by `--bisect`.
 - `--flaky` groups by runner, Git-root-relative file and full test name. A candidate needs `retry-passed` in at least two separate recorded runs. The count measures how many runs showed this pattern. Test selection can vary between runs, so a failure rate cannot be inferred.
-- `--limit N` sets the number of rows displayed after aggregation (default 10). `history --json` returns a separate v1 object with `view`, `recordedRuns` and the matching array (`runs`, `flaky` or `regressions`). `history clear --json` returns the number removed in `cleared`.
+- `--trend` shows branch-only counts for the latest N records in chronological order, including zeroes. Check the runner, package, mode and test totals when comparing runs.
+- `--limit N` sets the number of rows displayed after aggregation (default 10). `history --json` returns a separate v1 object with `view`, `recordedRuns` and the matching array (`runs`, `flaky`, `regressions` or `trend`). `history clear --json` returns the number removed in `cleared`.
 
 WasItMe keeps the latest 100 summaries under `<git-common-dir>/wasitme-history-v1`. Linked worktrees share the history. Separate clones have independent histories. Records include commit IDs, run settings, counts, duration, exit code, diagnostic codes and failure paths, names and verdicts before `--only` filtering. Raw errors, logs and command arguments are omitted. A successful write adds `recordedAt` to the test JSON. A write failure preserves the analysis and returns exit 2 with a `history-write` diagnostic.
 
@@ -331,6 +333,15 @@ Failure attribution defaults to `--fail-on any`. To gate on specific verdicts, u
 | `1` | A selected failure occurred. The default includes retry passes. |
 | `2` | A selected `unknown` or any operational error, including invalid arguments, suite errors or failed report writes. Takes precedence over 1. |
 
+### Compare reports
+
+```bash
+wasitme --save-json before.json
+wasitme --previous before.json --save-json after.json --html comparison.html
+```
+
+Use the same test scope for both runs. `--previous` requires a v1 test report with the same runner, workspace path and verification mode. The `delta` object subtracts the earlier summary from the current one before any display filtering. Counts describe the selected tests, so a decrease can reflect a change of scope. The current run determines the failure policy. Store JSON artifacts alongside the workflow run and restore the previous one before comparison.
+
 ### Local GitHub Action
 
 For a pull request, check out the project into `app` with `fetch-depth: 0` and install its test dependencies. Check out WasItMe into `wasitme` alongside it. Add this step to an Ubuntu or macOS job. The local Action runs on Node 24 and needs only the checked-out files.
@@ -353,6 +364,15 @@ Omit `workspace` for a single package. `command` is a JSON argument array. Set `
 When GitHub checks out the PR merge commit, its first parent is the PR base. Bisection over that range has just one candidate, the merge itself. To search individual PR commits, check out `github.event.pull_request.head.sha` and set `base` to a passing commit on its first-parent history.
 
 The Action writes a Markdown step summary and annotates the assertion or test definition. Failures selected by policy are errors and other attributed failures are warnings. Read `steps.regression.outputs.exit-code` alongside `failed`, `total`, `branch-only`, `also-on-base`, `retry-passed`, `inconclusive`, `verified-fixes` and `base-sha`. The step fails on exit 1 or 2. Use `if: always()` on a follow-up step to inspect outputs after failure.
+
+Use `save-json` and `html` to write new files relative to `working-directory`. Set `previous` to a restored JSON report to populate `branch-only-delta` and include the change in the step summary.
+
+For trusted same-repository `pull_request` workflows on GitHub.com, grant the job `pull-requests: write` alongside `contents: read`. Add the following inputs under `with` in a single job per PR. WasItMe creates or updates one marked GitHub Actions bot comment, skips forks and other events, and exits 2 on API errors. Serialize concurrent runs for the same PR to avoid racing updates.
+
+```yaml
+pr-comment: 'true'
+github-token: ${{ github.token }}
+```
 
 ## Codex and Claude Code
 

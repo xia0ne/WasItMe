@@ -1,5 +1,10 @@
 # WasItMe releases
 
+## 1.5.0 · Private release
+
+- Added `--save-json`, `--previous` and `history --trend` for count changes across test reports and local runs.
+- Added optional same-repository PR summary comments on GitHub.com, Action report files and the `branch-only-delta` output.
+
 ## 1.4.0 · Private release
 
 - Added `--html <path>` for a standalone offline report with search, verdict filters, attempt details, copyable reruns, bisection evidence and optional local retry history. Try `npm run demo -- --html report.html`.

@@ -1,5 +1,5 @@
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
@@ -18,7 +18,7 @@ const help =
   "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n" +
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
-  "  wasitme history [--flaky | --regressions] [--limit N] [--json]\n" +
+  "  wasitme history [--flaky | --regressions | --trend] [--limit N] [--json]\n" +
   "  wasitme history clear [--json]  Clear this repository's recorded runs\n\n" +
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
@@ -45,6 +45,8 @@ const help =
   "  --github           Emit GitHub Actions annotations, step summary and outputs\n" +
   "  --report <path>    Also save Markdown to a file\n" +
   "  --html <path>      Save an interactive offline HTML report to a new file\n" +
+  "  --save-json <path> Save a JSON report to a new file\n" +
+  "  --previous <path>  Compare counts to a previous JSON report\n" +
   "  -v, --version      Show the installed version\n" +
   "  -h, --help         Show help\n\n" +
   "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.\n" +
@@ -92,6 +94,8 @@ function parseOptions(args, program, inspecting) {
       "no-color": { type: "boolean" },
       report: { type: "string" },
       html: { type: "string" },
+      "save-json": { type: "string" },
+      previous: { type: "string" },
       json: { type: "boolean" },
       markdown: { type: "boolean" },
       github: { type: "boolean" },
@@ -111,7 +115,9 @@ function parseOptions(args, program, inspecting) {
     if (invalid || program) throw new Error("doctor accepts --base, --runner, --workspace, --no-config and --json.");
   }
   const config = projectDefaults(values, program);
-  if (values.html !== undefined && !values.html.trim()) throw new Error("--html requires a file path.");
+  for (const key of ["html", "previous", "save-json"]) {
+    if (values[key] !== undefined && !values[key].trim()) throw new Error("--" + key + " requires a file path.");
+  }
   if (values.base !== undefined && !values.base.trim()) throw new Error("--base requires a revision.");
   values.retries ??= "1";
   values["base-retries"] ??= "0";
@@ -155,6 +161,23 @@ function summarize({ total, failures }) {
   };
 }
 
+function compareCounts(report, path) {
+  const previous = JSON.parse(readFileSync(path, "utf8"));
+  const before = previous?.summary;
+  const fields = Object.keys(report.summary);
+  if (previous?.schemaVersion !== 1 || !before || !Array.isArray(previous.failures) ||
+      fields.some(key => !Number.isSafeInteger(before[key]) || before[key] < 0) ||
+      previous.total !== before.total || before.failed > before.total ||
+      before.failed !== before.branchOnly + before.alsoOnBase + before.retryPassed + before.inconclusive) {
+    throw new Error("--previous expects a WasItMe v1 test report with valid summary counts.");
+  }
+  if (previous.runner !== report.runner || previous.workspace?.path !== report.workspace?.path ||
+      Boolean(previous.verification) !== Boolean(report.verification)) {
+    throw new Error("--previous requires the same runner, workspace and verification mode.");
+  }
+  return Object.fromEntries(fields.map(key => [key, report.summary[key] - before[key]]));
+}
+
 function recordError(report, stage, error) {
   report.problems.push(error.message);
   report.diagnostics.push({ code: stage, stage, message: error.message });
@@ -170,7 +193,7 @@ export function actionInputError(error) {
   return report;
 }
 
-export async function main(argv) {
+export async function main(argv, publish) {
   if (argv[0] === "history") return history(argv.slice(1));
   if (argv[0] === "cache" && argv.length === 2 && ["status", "clear"].includes(argv[1])) {
     console.log(manageCache(tmpdir(), findGitRoot(), argv[1]));
@@ -234,6 +257,13 @@ export async function main(argv) {
   report.summary = summarize(report);
   report.failOn = failOn;
   report.exitCode = exitCode(report, failOn);
+  if (values.previous && report.runner && !report.problems.length) {
+    try {
+      report.delta = compareCounts(report, values.previous);
+    } catch (error) {
+      recordError(report, "previous-report", error);
+    }
+  }
   const output = only
     ? {
         ...report,
@@ -276,7 +306,23 @@ export async function main(argv) {
       output.exitCode = report.exitCode;
     }
   }
+  if (values["save-json"]) {
+    try {
+      writeFileSync(values["save-json"], JSON.stringify(output, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      recordError(report, "json-write", error);
+      output.exitCode = report.exitCode;
+    }
+  }
   if (github) {
+    if (publish) {
+      try {
+        await publish(render(output, true, { timings: values.timings }));
+      } catch (error) {
+        recordError(report, "pr-comment", error);
+        output.exitCode = report.exitCode;
+      }
+    }
     githubReport(output, values.timings);
     return report;
   }

@@ -88,6 +88,11 @@ test("flaky history requires retry passes in separate runs of the same file and 
   const { runs } = history(repo, "runs");
   assert.deepEqual(runs.map((item) => item.recordedAt), [second.recordedAt, first.recordedAt]);
   assert.deepEqual(history(repo, "runs", "--limit", "1").runs, [runs[0]]);
+  const { trend } = history(repo, "trend", "--trend");
+  assert.deepEqual(trend.map(row => row.summary.retryPassed), [2, 1]);
+  assert.deepEqual(history(repo, "trend", "--trend", "--limit=1").trend, [trend[1]]);
+  assert.ok(trend.every(row => !("failures" in row)));
+  run(repo, 2, "history", "clear", "--trend", "--json");
 });
 
 test("history is opt-in and only a valid clear removes the current repository's records", (t) => {

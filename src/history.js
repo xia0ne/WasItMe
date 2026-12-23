@@ -6,7 +6,7 @@ import { clean } from "./report.js";
 
 const help = [
   "wasitme --record [options]  Save a local summary of this run",
-  "wasitme history [--flaky | --regressions] [--limit N] [--json]",
+  "wasitme history [--flaky | --regressions | --trend] [--limit N] [--json]",
   "wasitme history clear [--json]",
   "",
   "Show the latest 10 results by default. A flaky candidate passed on retry in at least two runs.",
@@ -98,14 +98,16 @@ function query(args) {
       json: { type: "boolean" },
       flaky: { type: "boolean" },
       regressions: { type: "boolean" },
+      trend: { type: "boolean" },
       limit: { type: "string" },
     },
   });
   if (values.help) return;
-  if (clear && (values.flaky || values.regressions || values.limit !== undefined)) {
+  const views = [values.flaky, values.regressions, values.trend].filter(Boolean);
+  if (clear && (views.length || values.limit !== undefined)) {
     throw new Error("history clear only accepts --json.");
   }
-  if (values.flaky && values.regressions) throw new Error("Choose --flaky or --regressions.");
+  if (views.length > 1) throw new Error("Choose --flaky, --regressions or --trend.");
   const limit = values.limit ?? "10";
   if (!/^[1-9]\d*$/.test(limit) || !Number.isSafeInteger(Number(limit))) {
     throw new Error("--limit requires a positive integer.");
@@ -114,6 +116,11 @@ function query(args) {
   if (clear) return { view: "clear", cleared: clearRuns(dir) };
   const runs = readHistory(dir);
   const recordedRuns = runs.length;
+  if (values.trend) {
+    const trend = runs.slice(0, Number(limit)).reverse().map(({ recordedAt, runner, directory, head, mode, changedMode, summary }) =>
+      ({ recordedAt, runner, directory, head, mode, changedMode, summary }));
+    return { view: "trend", recordedRuns, trend };
+  }
   if (values.flaky) return { view: "flaky", recordedRuns, flaky: flakyTests(runs).slice(0, Number(limit)) };
   if (values.regressions) {
     return { view: "regressions", recordedRuns, regressions: regressions(runs).slice(0, Number(limit)) };
@@ -136,22 +143,25 @@ function renderHistory(result) {
   const { view, recordedRuns } = result;
   if (view === "clear") return "Recorded runs cleared for this repository: " + result.cleared;
   if (!recordedRuns) return "No recorded runs. Use wasitme --record to save a run.";
-  const titles = { runs: "Recent runs", flaky: "Flaky candidates", regressions: "Branch-only failures" };
+  const titles = { runs: "Recent runs", flaky: "Flaky candidates", regressions: "Branch-only failures", trend: "Regression trend" };
   const lines = [titles[view] + " · " + recordedRuns + (recordedRuns === 1 ? " recorded run" : " recorded runs")];
+  if (view === "trend") {
+    lines.push("Branch only · " + result.trend.map(row => row.summary.branchOnly).join(" → "));
+  }
   if (!result[view].length) lines.push("No matching tests.");
   for (const row of result[view]) {
     const fields = [row.recordedAt ?? row.lastSeen, row.runner];
     if (view !== "flaky") fields.push(row.head ? "HEAD " + row.head.slice(0, 8) : "unborn HEAD");
-    if (view === "runs") {
+    if (view === "runs" || view === "trend") {
       if (row.directory !== ".") fields.push(row.directory);
       fields.push(row.mode);
       if (row.changedMode) fields.push("changed=" + row.changedMode);
       const { failed, total, branchOnly, retryPassed } = row.summary;
       fields.push(failed + " failed / " + total + (total === 1 ? " test" : " tests"));
-      if (branchOnly) fields.push(branchOnly + " branch only");
+      if (branchOnly || view === "trend") fields.push(branchOnly + " branch only");
       if (retryPassed) fields.push(retryPassed + " passed on retry");
       if (row.verifiedFixes !== undefined) fields.push(row.verifiedFixes + " verified");
-      fields.push("exit " + row.exitCode);
+      if (view === "runs") fields.push("exit " + row.exitCode);
     } else {
       fields.push(row.file + " › " + row.name);
       if (view === "flaky") fields.push("passed on retry in " + row.count + " runs");

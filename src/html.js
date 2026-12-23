@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
-import { changeNote, elapsed, rerunCommand } from "./report.js";
+import { changeNote, deltaLine, elapsed, rerunCommand } from "./report.js";
 
 function escape(value) {
   return stripVTControlCharacters(String(value)).replaceAll("&", "&amp;")
@@ -153,6 +153,7 @@ export function renderHtml(report, counts) {
 <title>WasItMe · ${heading}</title><style nonce="${nonce}">${style}</style></head>
 <body><header><div><strong>WasItMe</strong> Test report <span>Exit ${report.exitCode}</span></div></header>
 <main><h1>${heading}</h1>${escape(context.filter(Boolean).join(" · "))}
+${report.delta ? `<p>${escape(deltaLine(report.delta))}</p>` : ""}
 <section>${Object.entries(totals).map(([key, total]) =>
     `<div class="${key}"><strong>${total}</strong><b>${titles[key]}</b></div>`).join("")}</section>
 ${[...report.problems, report.changeWarning].filter(Boolean).map(message => `<aside>${escape(message)}</aside>`).join("")}

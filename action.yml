@@ -34,6 +34,17 @@ inputs:
     description: Reuse workspace dependencies on the same machine
   no-config:
     description: Ignore wasitme.config.json
+  html:
+    description: Write an offline HTML report to a new file
+  save-json:
+    description: Save the JSON report to a new file for future comparisons
+  previous:
+    description: Compare counts against this previous WasItMe JSON report
+  pr-comment:
+    description: Update a summary comment on a same-repository pull_request on GitHub.com
+    default: 'false'
+  github-token:
+    description: Built-in github.token with pull-requests write access for pr-comment
 outputs:
   exit-code:
     description: WasItMe exit code (0, 1 or 2)
@@ -47,6 +58,8 @@ outputs:
     description: Number of initially failing tests
   branch-only:
     description: Failures that pass on the baseline
+  branch-only-delta:
+    description: Change in branch-only count since the previous report, empty without a comparison
   also-on-base:
     description: Matching failures on both revisions
   retry-passed:

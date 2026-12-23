@@ -86,6 +86,12 @@
         "inconclusive": { "$ref": "#/$defs/count" }
       }
     },
+    "delta": {
+      "description": "Current summary counts minus the previous report, before filtering.",
+      "type": "object",
+      "required": ["total", "failed", "branchOnly", "alsoOnBase", "retryPassed", "inconclusive"],
+      "additionalProperties": { "type": "integer" }
+    },
     "stages": {
       "type": "array",
       "items": {

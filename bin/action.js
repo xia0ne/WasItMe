@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { actionInputError, main } from "../src/cli.js";
+import { prepareComment } from "../src/pr-comment.js";
 
 function input(name) {
   return process.env["INPUT_" + name.toUpperCase()]?.trim();
@@ -8,7 +9,8 @@ function input(name) {
 
 function argumentsFromInputs() {
   const args = ["--github"];
-  for (const name of ["base", "runner", "workspace", "retries", "base-retries", "timeout", "fail-on"]) {
+  for (const name of ["base", "runner", "workspace", "retries", "base-retries", "timeout", "fail-on",
+    "html", "previous", "save-json"]) {
     const value = input(name);
     if (value) args.push("--" + name + "=" + value);
   }
@@ -30,7 +32,13 @@ function argumentsFromInputs() {
 
 async function runAction() {
   let args;
+  let publish;
+  const token = input("github-token");
+  delete process.env["INPUT_GITHUB-TOKEN"];
   try {
+    const comment = input("pr-comment");
+    if (comment === "true") publish = prepareComment(token);
+    else if (comment && comment !== "false") throw new Error("pr-comment expects true or false.");
     const root = realpathSync(process.env.GITHUB_WORKSPACE);
     const dir = realpathSync(resolve(root, input("working-directory") || "."));
     const path = relative(root, dir);
@@ -42,7 +50,7 @@ async function runAction() {
   } catch (error) {
     return actionInputError(error);
   }
-  return main(args);
+  return main(args, publish);
 }
 
 try {

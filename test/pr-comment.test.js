@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { upsertComment } from "../src/pr-comment.js";
+import { prepareComment } from "../src/pr-comment.js";
+
+async function upsertComment(markdown, token) {
+  const publish = prepareComment(token);
+  return publish ? publish(markdown) : false;
+}
 
 const repo = "shop/cart";
 const token = "test-installation-token";

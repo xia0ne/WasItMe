@@ -16,8 +16,9 @@ function commentBody(markdown, token) {
   return body.trimEnd();
 }
 
-export async function upsertComment(markdown, token) {
-  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return false;
+// Capture the destination before launching any project code.
+export function prepareComment(token) {
+  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return;
   const repo = process.env.GITHUB_REPOSITORY;
   let pr;
   try {
@@ -29,14 +30,18 @@ export async function upsertComment(markdown, token) {
       pr.base?.repo?.full_name !== repo) {
     throw new Error("Invalid GitHub pull request or repository.");
   }
-  if (pr.head?.repo?.full_name !== repo) return false;
+  if (pr.head?.repo?.full_name !== repo) return;
   if (!token?.trim()) throw new Error("PR comments require github-token with pull-requests: write.");
   if (process.env.GITHUB_API_URL !== "https://api.github.com") {
     throw new Error("PR comments require GitHub.com.");
   }
 
+  return (markdown) => upsertComment(markdown, token, repo, pr.number);
+}
+
+async function upsertComment(markdown, token, repo, number) {
   const issues = "https://api.github.com/repos/" + repo + "/issues/";
-  const comments = pr.number + "/comments";
+  const comments = number + "/comments";
   const body = commentBody(markdown, token);
   async function request(method, path) {
     let response;

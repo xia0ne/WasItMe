@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.4.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.5.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -108,7 +108,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.4.0.tgz
+npm install --global --offline ./wasitme-1.5.0.tgz
 wasitme --version
 ```
 
@@ -272,12 +272,14 @@ wasitme --record --base HEAD
 wasitme history
 wasitme history --flaky
 wasitme history --regressions --limit 5 --json
+wasitme history --trend --limit 10
 wasitme history clear  # 删除本仓库所有 worktree 共享的运行记录
 ```
 
 - `history` 按时间从新到旧列出运行摘要。`--regressions` 逐次列出 `branch-only` 用例和对应提交。如果 `--bisect` 找到了首次失败的提交，也会一并显示。
 - `--flaky` 按测试框架、相对 Git 根目录的文件路径和完整用例名分组。至少两次独立记录中出现 `retry-passed` 的用例才会入选。计数表示出现该现象的运行次数。每次选取的测试范围可能不同，因此无法据此推算失败率。
-- `--limit N` 限制汇总后的显示条数，默认 10 条。`history --json` 返回独立的 v1 对象，包含 `view`、`recordedRuns` 和对应的数组（`runs`、`flaky` 或 `regressions`）。`history clear --json` 用 `cleared` 返回删除条数。
+- `--trend` 按时间从早到晚展示最近 N 次记录的分支回归数，包含零次回归的运行。比较时请结合框架、子包、运行模式和用例总数判断。
+- `--limit N` 限制汇总后的显示条数，默认 10 条。`history --json` 返回独立的 v1 对象，包含 `view`、`recordedRuns` 和对应的数组（`runs`、`flaky`、`regressions` 或 `trend`）。`history clear --json` 用 `cleared` 返回删除条数。
 
 WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要。同一仓库的多个 worktree 共享记录，各个独立克隆的历史互相隔离。记录包含提交 ID、运行设置、统计、耗时、退出码、诊断码，以及 `--only` 筛选前的失败用例路径、名称和判定结果，省略原始错误、日志和命令参数。写入成功时，测试 JSON 会增加 `recordedAt` 字段。写入失败会保留分析结果，返回退出码 2 和 `history-write` 诊断。
 
@@ -331,6 +333,15 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 | `1` | 至少一个失败命中策略，默认包括重试后通过的用例。 |
 | `2` | 策略选中的 `unknown` 或任何运行异常，包括参数无效、套件异常和报告写入失败。优先级高于 1。 |
 
+### 比较两次报告
+
+```bash
+wasitme --save-json before.json
+wasitme --previous before.json --save-json after.json --html comparison.html
+```
+
+两次运行应选择相同的测试范围。`--previous` 要求传入 v1 测试报告，且测试框架、工作区路径和修复验证模式一致。`delta` 用本次的完整统计减去前次统计，展示筛选条件不会影响计数。测试范围缩小也可能使失败数下降。失败策略按本次运行判定。在 CI 中可将 JSON 作为工作流产物保存，比较前先下载上次报告。
+
 ### 本地 GitHub Action
 
 在 PR 工作流中，将目标项目检出到 `app`，设置 `fetch-depth: 0` 并安装测试依赖。把 WasItMe 检出到同级的 `wasitme` 目录，再将以下步骤加入 Ubuntu 或 macOS 任务。这个本地 Action 使用 Node 24，直接运行检出的代码。
@@ -353,6 +364,15 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 如果 GitHub 检出的是 PR 的合并提交，它的第一父提交就是 PR 基线。此时搜索范围里只有合并提交本身。要定位 PR 内部的具体提交，请检出 `github.event.pull_request.head.sha`，再把 `base` 设为该分支第一父链上已知通过的提交。
 
 Action 会生成 Markdown 步骤摘要，并标注测试断言或定义所在行。命中失败策略的用例标为错误，其余归因失败标为警告。可以读取 `steps.regression.outputs.exit-code`，结合 `failed`、`total`、`branch-only`、`also-on-base`、`retry-passed`、`inconclusive`、`verified-fixes` 和 `base-sha` 判断结果。退出码 1 或 2 会使步骤失败。需要在失败后读取输出时，给后续步骤加上 `if: always()`。
+
+用 `save-json` 和 `html` 指定相对 `working-directory` 的新文件路径。把 `previous` 指向下载好的 JSON 报告，可在步骤摘要和 `branch-only-delta` 输出中查看回归数的变化。
+
+在 GitHub.com 上对可信的同仓库 `pull_request` 工作流，为任务配置 `contents: read` 和 `pull-requests: write`。在一个任务的 `with` 下添加以下输入，WasItMe 会创建或更新一条带标记的 GitHub Actions 机器人评论。跨仓库 PR 和其他事件会跳过评论，API 异常时返回 2。建议同一 PR 的评论任务串行执行，避免并发更新。
+
+```yaml
+pr-comment: 'true'
+github-token: ${{ github.token }}
+```
 
 ## 接入 Codex 和 Claude Code
 

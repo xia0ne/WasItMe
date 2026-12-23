@@ -50,6 +50,7 @@ export function githubReport(report, timings) {
     failed: summary.failed,
     "branch-only": summary.branchOnly,
     "also-on-base": summary.alsoOnBase,
+    "branch-only-delta": report.delta?.branchOnly ?? "",
     "retry-passed": summary.retryPassed,
     inconclusive: summary.inconclusive,
     "verified-fixes": report.verification?.filter((test) => test.verdict === "verified-fix").length ?? 0,

@@ -160,6 +160,13 @@ function bisectLines(result, markdown) {
   return lines.map((line) => (markdown ? "  - " : "    ") + line);
 }
 
+export function deltaLine(delta) {
+  const signed = n => n > 0 ? "+" + n : String(n);
+  return "Since previous report · " + signed(delta.total) + " tests · " + signed(delta.failed) + " failed · " +
+    signed(delta.branchOnly) + " branch only · " + signed(delta.alsoOnBase) + " also on base · " +
+    signed(delta.retryPassed) + " passed on retry · " + signed(delta.inconclusive) + " inconclusive";
+}
+
 function headingLines(report, markdown, { quiet, verbose, timings }) {
   const { failures, total, base, problems } = report;
   const failed = report.totalFailures ?? failures.length;
@@ -169,6 +176,7 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
       : failed + " failed / " + total + (total === 1 ? " test" : " tests");
   const time = report.durationMs == null ? "" : " · " + elapsed(report.durationMs);
   const lines = [(markdown ? "### " : "") + "WasItMe · " + heading + time];
+  if (report.delta) lines.push(deltaLine(report.delta));
   const format = markdown ? code : clean;
   if (report.workspace) {
     const { name, path } = report.workspace;

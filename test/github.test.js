@@ -90,6 +90,28 @@ test("GitHub verification reports verified fixes separately from initial failure
   assert.doesNotMatch(result.stdout, /::error|::warning/);
 });
 
+test("the action compares saved reports and keeps its comment token out of tests", (t) => {
+  const source = "import {test, expect} from 'vitest'; test('total',()=>{ " +
+    "expect(process.env['INPUT_GITHUB-TOKEN']).toBeUndefined(); expect(4).toBe(4) });";
+  const repo = fixture(source);
+  t.after(repo.cleanup);
+  const before = action(repo, { "save-json": "before.json", "github-token": "private-test-token" });
+  assert.equal(before.status, 0, before.stdout);
+  repo.write("math.test.js", source.replace("expect(4)", "expect(5)"));
+  const after = action(repo, { previous: "before.json", "save-json": "after.json", html: "test.html" });
+  assert.equal(after.status, 1, after.stdout);
+  assert.match(after.output, /branch-only-delta=1\n/);
+  assert.match(after.summary, /Since previous report .*\+1 branch only/);
+  assert.match(readFileSync(join(repo.cwd, "test.html"), "utf8"), /\+1 branch only/);
+  const saved = JSON.parse(readFileSync(join(repo.cwd, "after.json")));
+  assert.equal(saved.delta.branchOnly, 1);
+  const invalid = action(repo, { previous: "package.json", "save-json": "after.json" });
+  assert.equal(invalid.status, 2);
+  assert.match(invalid.stdout, /previous-report/);
+  assert.match(invalid.stdout, /json-write/);
+  assert.deepEqual(JSON.parse(readFileSync(join(repo.cwd, "after.json"))), saved);
+});
+
 test("--github escapes workflow commands and uses the assertion line", (t) => {
   const source = "import {test, expect} from 'vitest';\n" +
     "test('price 50%\\n::error::bad', () => {\n  expect(4).toBe(3);\n});";
