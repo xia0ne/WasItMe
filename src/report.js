@@ -44,7 +44,7 @@ function code(value) {
   );
 }
 
-function elapsed(ms) {
+export function elapsed(ms) {
   if (ms > 0 && ms < 1) return "<1ms";
   return ms >= 1000 ? (ms / 1000).toFixed(2) + "s" : Math.round(ms) + "ms";
 }
@@ -54,7 +54,13 @@ function quote(arg) {
   return "'" + arg.replaceAll("'", "'\\''") + "'";
 }
 
-function changeNote(test, verbose) {
+export function rerunCommand(test, cwd) {
+  if ([cwd, ...test.reproduce].some((arg) => /\p{Cc}/u.test(arg))) return;
+  const command = test.reproduce.map(quote).join(" ");
+  return cwd && cwd !== "." ? "(cd " + quote("./" + cwd) + " && " + command + ")" : command;
+}
+
+export function changeNote(test, verbose) {
   if (test.fileChange === "added") return "New test file";
   if (test.fileChange === "unchanged") return verbose ? "Test file unchanged" : "";
   const notes = [];
@@ -125,11 +131,10 @@ function terminalDetails(test, { verbose, width, cwd }) {
   }
   if (test.reproduce?.length) {
     // Replacing control characters would silently change the command being copied.
-    if ([cwd, ...test.reproduce].some((arg) => /\p{Cc}/u.test(arg))) {
+    const command = rerunCommand(test, cwd);
+    if (!command) {
       lines.push("See --json for exact rerun arguments (contains control characters).");
     } else {
-      let command = test.reproduce.map(quote).join(" ");
-      if (cwd && cwd !== ".") command = "(cd " + quote("./" + cwd) + " && " + command + ")";
       if (command.length + 11 > width) lines.push("Rerun", command);
       else lines.push("Rerun  " + command);
     }

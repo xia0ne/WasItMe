@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.3.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.4.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -108,7 +108,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.3.0.tgz
+npm install --global --offline ./wasitme-1.4.0.tgz
 wasitme --version
 ```
 
@@ -300,6 +300,8 @@ CLI flags and Action inputs override these defaults. A direct `jest` or `vitest`
 
 ## Reports and CI
 
+Try `npm run demo -- --html report.html` in this checkout. Open the standalone file offline to search by name or file, filter verdicts, inspect attempts and copy a rerun command. Add `--bisect` for the first failing commit or `--record` for recurring retry counts on matching cases. The report contains errors and command arguments. Review it before sharing. Paths are relative to the invocation directory and must be new.
+
 ```bash
 wasitme --only branch-only,unknown        # Focus on failures that need investigation
 wasitme --fail-on branch-only             # Gate CI on regressions and operational errors
@@ -308,12 +310,13 @@ wasitme --verbose                         # Show stage timings and full normaliz
 wasitme --quiet --no-color                # Print a plain summary without progress
 wasitme --markdown                        # Print a PR summary without raw errors
 wasitme --report findings.md -- npm test  # Also save Markdown to a new file
+wasitme --html report.html --json > results.json
 wasitme --json > results.json             # Capture the base SHA, retries and errors
 ```
 
 Progress goes to stderr. Use `--github` inside an Actions step for the summary, annotations and output files described below.
 
-- `--only` accepts `branch-only`, `also-on-base`, `retry-passed` and `unknown`. It filters terminal, Markdown and JSON output. Exit codes use the complete analysis. Filtered JSON includes `totalFailures` and `only`.
+- `--only` accepts `branch-only`, `also-on-base`, `retry-passed` and `unknown`. It filters terminal, HTML, Markdown and JSON details. Exit codes use the complete analysis. Filtered JSON includes `totalFailures` and `only`.
 - `--quiet` suppresses progress and shortens the terminal report. `--verbose` expands it with attempt timings and distinct errors. Choose one. `--no-color` disables terminal colors. Redirected reports are plain text.
 - JSON records total `durationMs` and, when a comparison runs, `baseRef` and `baseMode`. Each failure includes a `reproduce` argument array. When available, `line`, `column`, `locationKind` and `failureLine` identify source positions. `fileChange` describes the file, `previousFile` records a rename, and `changedLines` lists only the reported positions touched by the diff.
 - JSON includes `stages` with the elapsed time of each runner invocation. Each failure lists its observations in `runs.current` and `runs.base`, including status, normalized error and assertion duration in milliseconds when available. For inconclusive results, check `reasonCode` and `reason`. The top-level `problems` array contains diagnostics.

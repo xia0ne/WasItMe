@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
 import { manageCache } from "./cache.js";
-import { history, recordingContext, recordRun } from "./history.js";
+import { history, recordingContext, recordRun, retryHistory } from "./history.js";
+import { renderHtml } from "./html.js";
 import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
 import { doctor } from "./doctor.js";
@@ -43,6 +44,7 @@ const help =
   "  --markdown         Print a pull request summary\n" +
   "  --github           Emit GitHub Actions annotations, step summary and outputs\n" +
   "  --report <path>    Also save Markdown to a file\n" +
+  "  --html <path>      Save an interactive offline HTML report to a new file\n" +
   "  -v, --version      Show the installed version\n" +
   "  -h, --help         Show help\n\n" +
   "Exit: 0 policy passed, 1 matching failure, 2 selected unknown or operational error.\n" +
@@ -89,6 +91,7 @@ function parseOptions(args, program, inspecting) {
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
       report: { type: "string" },
+      html: { type: "string" },
       json: { type: "boolean" },
       markdown: { type: "boolean" },
       github: { type: "boolean" },
@@ -108,6 +111,7 @@ function parseOptions(args, program, inspecting) {
     if (invalid || program) throw new Error("doctor accepts --base, --runner, --workspace, --no-config and --json.");
   }
   const config = projectDefaults(values, program);
+  if (values.html !== undefined && !values.html.trim()) throw new Error("--html requires a file path.");
   if (values.base !== undefined && !values.base.trim()) throw new Error("--base requires a revision.");
   values.retries ??= "1";
   values["base-retries"] ??= "0";
@@ -252,6 +256,23 @@ export async function main(argv) {
       output.recordedAt = report.recordedAt;
     } catch (error) {
       recordError(report, "history-write", error);
+      output.exitCode = report.exitCode;
+    }
+  }
+  if (values.html) {
+    let counts;
+    if (report.recordedAt) {
+      try {
+        counts = retryHistory(recording, output);
+      } catch (error) {
+        recordError(report, "history-read", error);
+        output.exitCode = report.exitCode;
+      }
+    }
+    try {
+      writeFileSync(values.html, renderHtml(output, counts), { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      recordError(report, "html-write", error);
       output.exitCode = report.exitCode;
     }
   }

@@ -1,5 +1,9 @@
 # WasItMe releases
 
+## 1.4.0 · Private release
+
+- Added `--html <path>` for a standalone offline report with search, verdict filters, attempt details, copyable reruns, bisection evidence and optional local retry history. Try `npm run demo -- --html report.html`.
+
 ## 1.3.0 · Private release
 
 - Added `--record` to save a local summary before output filtering. Linked worktrees share the latest 100 runs. Successful writes add `recordedAt` to v1 test reports.

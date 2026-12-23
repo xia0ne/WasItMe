@@ -72,6 +72,17 @@ function flakyTests(runs) {
   return [...tests.values()].filter((test) => test.count >= 2).sort((a, b) => b.count - a.count);
 }
 
+export function retryHistory(context, report) {
+  const counts = new Map();
+  const cwd = resolve(report.workspace?.cwd ?? ".");
+  for (const test of flakyTests(readHistory(context.directory))) {
+    if (test.runner !== report.runner) continue;
+    const file = relative(cwd, resolve(context.root, test.file));
+    counts.set(JSON.stringify([file, test.name]), test.count);
+  }
+  return counts;
+}
+
 function regressions(runs) {
   return runs.flatMap(({ recordedAt, runner, head, base, failures }) => failures
     .filter((test) => test.verdict === "branch-only")
@@ -101,6 +112,16 @@ function query(args) {
   }
   const dir = directory();
   if (clear) return { view: "clear", cleared: clearRuns(dir) };
+  const runs = readHistory(dir);
+  const recordedRuns = runs.length;
+  if (values.flaky) return { view: "flaky", recordedRuns, flaky: flakyTests(runs).slice(0, Number(limit)) };
+  if (values.regressions) {
+    return { view: "regressions", recordedRuns, regressions: regressions(runs).slice(0, Number(limit)) };
+  }
+  return { view: "runs", recordedRuns, runs: runs.slice(0, Number(limit)) };
+}
+
+function readHistory(dir) {
   const runs = loadRuns(dir);
   for (const run of runs) {
     if (!run?.summary || typeof run.recordedAt !== "string" || !Array.isArray(run.failures) ||
@@ -108,12 +129,7 @@ function query(args) {
       throw new Error("Invalid WasItMe history entry in " + dir);
     }
   }
-  const recordedRuns = runs.length;
-  if (values.flaky) return { view: "flaky", recordedRuns, flaky: flakyTests(runs).slice(0, Number(limit)) };
-  if (values.regressions) {
-    return { view: "regressions", recordedRuns, regressions: regressions(runs).slice(0, Number(limit)) };
-  }
-  return { view: "runs", recordedRuns, runs: runs.slice(0, Number(limit)) };
+  return runs;
 }
 
 function renderHistory(result) {

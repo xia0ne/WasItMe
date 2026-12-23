@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.3.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.4.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -108,7 +108,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.3.0.tgz
+npm install --global --offline ./wasitme-1.4.0.tgz
 wasitme --version
 ```
 
@@ -300,6 +300,8 @@ WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要�
 
 ## 报告与 CI
 
+在本仓库运行 `npm run demo -- --html report.html`。离线打开单文件报告，即可搜索用例和文件、筛选判定结果、查看每次运行的证据并复制复现命令。加 `--bisect` 可查看首次失败的提交，加 `--record` 可查看匹配用例在历史中重试通过的次数。文件中含错误信息和命令参数，分享前请检查内容。输出路径相对命令调用目录，需指定新文件。
+
 ```bash
 wasitme --only branch-only,unknown        # 集中查看需要排查的用例
 wasitme --fail-on branch-only             # 新增失败或运行异常时阻止 CI 通过
@@ -308,12 +310,13 @@ wasitme --verbose                         # 展开各阶段耗时和完整的归
 wasitme --quiet --no-color                # 隐藏进度，查看纯文本摘要
 wasitme --markdown                        # 输出不含原始报错的 PR 摘要
 wasitme --report findings.md -- npm test  # 同时将 Markdown 保存到新文件
+wasitme --html report.html --json > results.json
 wasitme --json > results.json             # 导出基线提交、重试记录和报错
 ```
 
 运行进度写入标准错误流。在 GitHub Actions 的步骤中使用 `--github` 可生成下文所述的摘要、源码标注和步骤输出。
 
-- `--only` 支持 `branch-only`、`also-on-base`、`retry-passed` 和 `unknown`，作用于终端、Markdown 和 JSON 输出。退出码按完整分析结果计算。筛选后的 JSON 还包含 `totalFailures` 和 `only`。
+- `--only` 支持 `branch-only`、`also-on-base`、`retry-passed` 和 `unknown`，作用于终端、HTML、Markdown 和 JSON 的用例详情。退出码按完整分析结果计算。筛选后的 JSON 还包含 `totalFailures` 和 `only`。
 - `--quiet` 隐藏进度并精简终端报告，`--verbose` 展开每轮耗时和不同报错，两者互斥。`--no-color` 关闭终端颜色，重定向输出时自动使用纯文本。
 - JSON 用 `durationMs` 记录总耗时，进入基线对照时还会记录 `baseRef` 和 `baseMode`。每个失败用例都带有复现命令参数数组 `reproduce`。有源码位置时，`line`、`column`、`locationKind` 和 `failureLine` 表示定位信息。`fileChange` 表示文件状态，`previousFile` 记录重命名前的路径，`changedLines` 只列出与改动重合的定义行和失败行。
 - JSON 中的 `stages` 记录每轮测试进程的耗时。每个失败用例的 `runs.current` 和 `runs.base` 分别记录当前工作区与基线上的状态、归一化报错和测试框架提供的用例耗时（毫秒）。无法判断时可查看 `reasonCode` 和 `reason`，运行诊断信息在顶层 `problems` 中。

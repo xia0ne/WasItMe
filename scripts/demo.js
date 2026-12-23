@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { main } from "../src/cli.js";
 import { cli, fixture } from "./fixture.js";
@@ -16,6 +17,15 @@ const verify = args.includes("--verify-fix");
 const bisect = args.includes("--bisect");
 const changed = args.includes("--changed");
 const separator = args.indexOf("--");
+// Keep user-requested reports outside the disposable fixture.
+for (let i = 0; i < (separator < 0 ? args.length : separator); i++) {
+  const match = /^(--html|--report)(?:=(.*))?$/.exec(args[i]);
+  if (!match) continue;
+  if (match[2]) args[i] = match[1] + "=" + resolve(match[2]);
+  if (match[2] === undefined && args[i + 1] && !args[i + 1].startsWith("-")) {
+    args[i + 1] = resolve(args[i + 1]);
+  }
+}
 const program = separator >= 0 ? args[separator + 1] : undefined;
 const useJest = values.runner === "jest" || program === "jest";
 const runner = useJest ? "jest" : "vitest";
