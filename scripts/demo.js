@@ -12,6 +12,7 @@ const { values } = parseArgs({
 });
 const verify = args.includes("--verify-fix");
 const bisect = args.includes("--bisect");
+const changed = args.includes("--changed");
 const separator = args.indexOf("--");
 const program = separator >= 0 ? args[separator + 1] : undefined;
 const useJest = values.runner === "jest" || program === "jest";
@@ -43,10 +44,15 @@ test('two items at two dollars', () => expect(total(2, 2)).toBe(4));
 `;
 function prepareCart(repo) {
   repo.write("cart.js", verify ? broken : correct);
+  if (changed) {
+    const prelude = useJest ? "" : "import { test, expect } from 'vitest';";
+    repo.write("tax.test.js", prelude + "test('legacy tax rule', () => expect(0.1).toBe(0.2));");
+    repo.git("add", "tax.test.js");
+  }
   repo.git("add", "cart.js");
   repo.git("commit", "--no-gpg-sign", "-qm", "Add cart");
   repo.write("cart.js", verify ? correct : broken);
-  if (bisect) return;
+  if (bisect || (changed && !verify)) return;
   if (verify) {
     repo.write("math.test.js", control + "test('cart total', () => expect(total(3, 4)).toBe(12));");
   } else {
@@ -70,7 +76,7 @@ function commitRegression(repo) {
 
 const repo = values.workspace
   ? workspaceFixture(program === "pnpm" ? "pnpm" : "npm", runner, verify)
-  : fixture(verify ? control : bisect ? cart : tests, runner);
+  : fixture(verify ? control : (bisect || changed) ? cart : tests, runner);
 try {
   if (!values.workspace) prepareCart(repo);
   const expectedBad = bisect && commitRegression(repo);
@@ -80,8 +86,9 @@ try {
     if (report.problems.length || report.failures[0]?.bisect?.firstBad?.sha !== expectedBad) process.exitCode = 1;
   } else if (report?.verification) {
     process.exitCode = report.exitCode;
-  } else if (report && values.workspace) {
+  } else if (report && (values.workspace || changed)) {
     if (report.problems.length || report.failures[0]?.verdict !== "branch-only") process.exitCode = 1;
+    if (changed && report.total !== 1) process.exitCode = 1;
   } else if (report) {
     // The discount test is missing on HEAD unless current tests are applied.
     const verdicts = new Set(report.failures.map((test) => test.verdict));

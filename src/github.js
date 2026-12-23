@@ -45,6 +45,7 @@ export function githubReport(report, timings) {
   const outputs = {
     "exit-code": report.exitCode,
     "base-sha": report.base ?? "",
+    "changed-mode": report.changed?.mode ?? "",
     total: summary.total,
     failed: summary.failed,
     "branch-only": summary.branchOnly,

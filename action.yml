@@ -6,6 +6,8 @@ inputs:
     default: .
   base:
     description: Exact Git revision to compare against
+  changed:
+    description: Select tests related to Git changes since the baseline
   bisect:
     description: Locate each branch-only regression on the first-parent path from base to HEAD
   runner:
@@ -37,6 +39,8 @@ outputs:
     description: WasItMe exit code (0, 1 or 2)
   base-sha:
     description: Resolved baseline commit, empty if unavailable or unnecessary
+  changed-mode:
+    description: Test selection mode (related, full or none), empty when change selection did not run
   total:
     description: Number of tests in the initial run
   failed:

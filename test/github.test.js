@@ -12,8 +12,9 @@ function action(repo, inputs, args, workspace = repo.cwd) {
     if (key.startsWith("INPUT_")) delete env[key];
   }
   env.GITHUB_WORKSPACE = workspace;
-  env.GITHUB_OUTPUT = join(repo.cwd, "outputs");
-  env.GITHUB_STEP_SUMMARY = join(repo.cwd, "summary");
+  // Actions keeps these files outside the project's change set.
+  env.GITHUB_OUTPUT = join(repo.cwd, ".git", "outputs");
+  env.GITHUB_STEP_SUMMARY = join(repo.cwd, ".git", "summary");
   writeFileSync(env.GITHUB_OUTPUT, "previous=1\n");
   writeFileSync(env.GITHUB_STEP_SUMMARY, "Previous step text\n");
   for (const [name, value] of Object.entries(inputs)) env["INPUT_" + name.toUpperCase()] = value;
@@ -59,6 +60,23 @@ test("GitHub bisect annotates the introducing commit and includes its details in
   assert.ok(result.summary.includes("First bad  <code>" + sha + "</code>"));
   assert.match(result.summary, /Break cart totals/);
   assert.match(result.output, /failed=1\nbranch-only=1/);
+});
+
+test("GitHub reports changed selection across package boundaries for both runners", (t) => {
+  for (const runner of ["vitest", "jest"]) {
+    const repo = workspaceFixture("pnpm", runner);
+    t.after(repo.cleanup);
+    const result = action(repo, { base: "HEAD", workspace: "@shop/web", runner, changed: "true" });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.output, /branch-only=1/);
+    if (runner === "vitest") {
+      assert.match(result.output, /changed-mode=related/);
+      assert.match(result.summary, /1 changed file · 1 related test file/);
+    } else {
+      assert.match(result.output, /changed-mode=full/);
+      assert.match(result.summary, /Full test scope.*outside the selected directory/);
+    }
+  }
 });
 
 test("GitHub verification reports verified fixes separately from initial failures", (t) => {

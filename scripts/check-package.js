@@ -50,6 +50,7 @@ function checkWorkspace(manager, runner, verify, validate) {
   try {
     const bisect = !verify && manager === "pnpm";
     const args = ["--workspace=@shop/web", bisect ? "--base=HEAD^" : "--base=HEAD", "--timings", "--cache"];
+    if (manager === "pnpm") args.push("--changed");
     if (bisect) {
       repo.git("commit", "--no-gpg-sign", "-qam", "Break cart totals");
       args.push("--bisect");
@@ -62,6 +63,10 @@ function checkWorkspace(manager, runner, verify, validate) {
     const [test] = report.verification ?? report.failures;
     assert.equal(test.verdict, verify ? "verified-fix" : "branch-only");
     if (bisect) assert.equal(test.bisect.firstBad.sha, repo.git("rev-parse", "HEAD"));
+    if (manager === "pnpm") {
+      assert.equal(report.changed.mode, runner === "jest" ? "full" : "related");
+      assert.deepEqual(report.changed.testFiles, ["cart.test.js"]);
+    }
     console.log(manager, runner, test.verdict, test.bisect?.status ?? "");
   } finally {
     repo.cleanup();

@@ -12,7 +12,7 @@ function argumentsFromInputs() {
     const value = input(name);
     if (value) args.push("--" + name + "=" + value);
   }
-  for (const name of ["bisect", "verify-fix", "apply-tests-to-base", "timings", "cache", "no-config"]) {
+  for (const name of ["changed", "bisect", "verify-fix", "apply-tests-to-base", "timings", "cache", "no-config"]) {
     const value = input(name);
     if (value === "true") args.push("--" + name);
     else if (value && value !== "false") throw new Error(name + " expects true or false.");
