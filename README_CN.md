@@ -15,7 +15,10 @@
 [快速开始](#快速开始) · [安装私有版本](#安装私有版本) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
 
 <p align="center">
-  <img src="docs/hero.svg" width="1000" alt="侦探猫查看四个失败的测试，只有购物车总价在基线上通过、在当前分支失败。" />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero.svg" />
+    <img src="docs/hero.gif" width="1000" alt="WasItMe 将四个失败用例与 HEAD 对照，只有购物车总价在本地连续失败两次、在 HEAD 上通过。" />
+  </picture>
 </p>
 
 > 💡 四个测试都失败了，先查 **cart total（购物车总价）**。税费测试在基线上也失败，缓存测试重跑就过了，折扣测试则是这次新增的。[查看四种判断结果](docs/demo.svg)。

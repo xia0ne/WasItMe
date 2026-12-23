@@ -15,7 +15,10 @@
 [Quick start](#quick-start) · [Private install](#install-a-private-build) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
 
 <p align="center">
-  <img src="docs/hero.svg" width="1000" alt="A detective cat inspects four failures. Only cart total passes on the base and fails here." />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero.svg" />
+    <img src="docs/hero.gif" width="1000" alt="WasItMe compares four failures with HEAD. Only cart total fails twice locally and passes on HEAD." />
+  </picture>
 </p>
 
 > 💡 Four tests failed. Start with **cart total**. The tax test already failed on the base, the cache test passed on retry, and the discount test is new. [See the four verdicts](docs/demo.svg).

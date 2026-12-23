@@ -13,6 +13,7 @@
     "bin",
     "src",
     "docs/demo.svg",
+    "docs/hero.gif",
     "docs/hero.svg",
     "docs/config.schema.json",
     "docs/report.schema.json",
