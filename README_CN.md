@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.7.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.8.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -126,7 +126,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.7.0.tgz
+npm install --global --offline ./wasitme-1.8.0.tgz
 wasitme --version
 ```
 
@@ -190,7 +190,16 @@ wasitme --workspace @shop/web --json -- pnpm test
 
 系统临时目录下的 `wasitme-v1-<uid>` 会为每个仓库保留一份依赖。运行 `wasitme cache status` 查看当前仓库已保存的文件数和逻辑字节数，运行 `wasitme cache clear` 清理该仓库的缓存。运行中的比较使用独立目录，结束时可重新写入缓存。
 
-在本仓库运行 `npm run bench` 可测量默认和热缓存两种模式的基线准备耗时、清理耗时和检出目录占用。基准使用 npm 和 pnpm 两种布局、32 个包和 4,096 个生成的依赖文件，统计五轮中位数，耗时仅涵盖基线准备和清理。
+使用 `--bisect --cache` 时，二分查找的每个兼容提交在通过相同校验后都可以复用基线依赖。缓存计数汇总本次对照中所有检出目录的复用和复制次数。每次探测仍使用对应提交的源码执行测试。
+
+```bash
+wasitme --retry-workers auto --timings
+wasitme --retry-workers 2 --cache --bisect --workspace @shop/web
+```
+
+`--retry-workers` 通过框架原生参数设置重试、基线和二分探测的 worker 上限。`auto` 使用 Node 检测到的可用并行度，也可传正整数。每一轮都会按剩余测试文件数收缩上限。首次运行使用项目自身配置。若脚本已设置 worker 参数或 Jest 的 `--runInBand`，可省略此选项，全程沿用框架设置。JSON 的 `stages[].workers` 和 `--timings` 会列出各轮请求的上限。项目配置使用 `retryWorkers`，Action 使用 `retry-workers`。
+
+在本仓库运行 `npm run bench`，可对比五个不同提交在默认和热缓存模式下的准备耗时、清理耗时和检出目录占用。基准使用 npm 和 pnpm 两种布局、32 个包和 4,096 个依赖文件，还用四个各等待 250 ms 的独立 Vitest 文件比较单 worker 和自动并行的重试耗时。各项均取五轮中位数。
 
 ## 怎么看结果
 

@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.7.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.8.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -126,7 +126,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.7.0.tgz
+npm install --global --offline ./wasitme-1.8.0.tgz
 wasitme --version
 ```
 
@@ -190,7 +190,16 @@ Run `wasitme --workspace @shop/web --base HEAD --timings --cache` twice while in
 
 One dependency tree per repository stays under `wasitme-v1-<uid>` in the system temporary directory. Run `wasitme cache status` to see the saved file count and logical bytes, or `wasitme cache clear` to remove this repository's saved entry. An active comparison owns a separate directory and can save a fresh entry on completion.
 
-Run `npm run bench` in this repository to measure default and warm-cache checkout preparation, cleanup and checkout disk usage. It uses npm and pnpm layouts with 32 packages and 4,096 generated dependency files, reports medians of five runs and excludes test runner time.
+During `--bisect --cache`, each compatible probe can reuse the base's dependency tree after the same checks. Cache counts include all checkouts in this comparison. Each probe still runs the tests on its own source revision.
+
+```bash
+wasitme --retry-workers auto --timings
+wasitme --retry-workers 2 --cache --bisect --workspace @shop/web
+```
+
+`--retry-workers` requests a native worker limit for retries, baseline checks and bisect probes. `auto` uses Node's available parallelism. A positive integer sets a specific limit. Both are capped by the number of remaining test files on each pass. The initial run uses the project's settings. Omit this option to use the runner's defaults throughout, especially with scripts that set worker flags or Jest's `--runInBand`. Check `stages[].workers` in JSON or `--timings` for each requested limit. Configuration uses `retryWorkers` and the Action accepts `retry-workers`.
+
+`npm run bench` measures default and warm-cache checkout preparation, cleanup and disk usage across five revisions with 32 packages and 4,096 dependency files in npm and pnpm layouts. It also compares one-worker and automatic Vitest retry times across four independent 250 ms test files. Each result is the median of five runs.
 
 ## Reading the Results
 

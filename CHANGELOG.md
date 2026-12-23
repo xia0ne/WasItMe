@@ -1,5 +1,10 @@
 # WasItMe releases
 
+## 1.8.0 · Private release
+
+- Added `--retry-workers auto|N`, `retryWorkers` in project defaults and the `retry-workers` Action input for file-aware worker limits. JSON and stage timings show the requested limit on each follow-up run.
+- Extended verified workspace cache reuse to bisection probes. `npm run bench` now measures distinct revisions and one-worker versus automatic Vitest retries.
+
 ## 1.7.0 · Private release
 
 - Added Playwright Test support for direct commands, package scripts, configuration, doctor and the GitHub Action. Run `npm run demo -- --runner playwright --diagnose` for a browser-free example.
