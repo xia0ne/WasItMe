@@ -71,7 +71,7 @@ function checkWorkspace(manager, runner, verify, validate) {
     else assert.equal(saved.failures[0].file, "packages/web/cart.test.js");
     if (bisect) assert.equal(test.bisect.firstBad.sha, repo.git("rev-parse", "HEAD"));
     if (manager === "pnpm") {
-      assert.equal(report.changed.mode, runner === "jest" ? "full" : "related");
+      assert.equal(report.changed.mode, runner === "vitest" ? "related" : "full");
       assert.deepEqual(report.changed.testFiles, ["cart.test.js"]);
     }
     console.log(manager, runner, test.verdict, test.bisect?.status ?? "");
@@ -87,13 +87,22 @@ try {
     project.write("wasitme.config.json", JSON.stringify({ runner: "playwright", base: "HEAD" }));
     execFileSync(cli, ["doctor"], { cwd: project.cwd });
     project.write("math.test.js", "import { test, expect } from '@playwright/test'; test('total', () => expect(5).toBe(4));");
-    const report = compare(project, ["--", "npm", "test"], validate, 1);
+    const html = join(temp, "report.html");
+    const json = join(temp, "report.json");
+    const report = compare(project, ["--diagnose", "--html", html, "--save-json", json, "--", "npm", "test"], validate, 1);
     assert.equal(report.runner, "playwright");
     assert.equal(report.failures[0].verdict, "branch-only");
+    assert.match(readFileSync(html, "utf8"), /Failure patterns/);
+    assert.deepEqual(JSON.parse(readFileSync(json)), report);
+    project.write("math.test.js", "import { test } from '@playwright/test'; test('total', () => {});");
+    const green = compare(project, ["--previous", json], validate, 0);
+    assert.equal(green.delta.branchOnly, -1);
     console.log("single package playwright doctor and regression");
   } finally {
     project.cleanup();
   }
+  checkWorkspace("pnpm", "playwright", false, validate);
+  checkWorkspace("npm", "playwright", true, validate);
   for (const runner of ["vitest", "jest"]) {
     const imports = runner === "vitest" ? "import { test, expect } from 'vitest';" : "";
     const repo = fixture(imports + "test('total', () => expect(4).toBe(4));", runner);

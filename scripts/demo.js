@@ -19,7 +19,7 @@ const changed = args.includes("--changed");
 const separator = args.indexOf("--");
 // Keep user-requested reports outside the disposable fixture.
 for (let i = 0; i < (separator < 0 ? args.length : separator); i++) {
-  const match = /^(--html|--report)(?:=(.*))?$/.exec(args[i]);
+  const match = /^(--html|--report|--save-json|--previous)(?:=(.*))?$/.exec(args[i]);
   if (!match) continue;
   if (match[2]) args[i] = match[1] + "=" + resolve(match[2]);
   if (match[2] === undefined && args[i + 1] && !args[i + 1].startsWith("-")) {
@@ -28,13 +28,15 @@ for (let i = 0; i < (separator < 0 ? args.length : separator); i++) {
 }
 const program = separator >= 0 ? args[separator + 1] : undefined;
 const useJest = values.runner === "jest" || program === "jest";
-const runner = useJest ? "jest" : "vitest";
+const runner = useJest ? "jest" : (values.runner ?? program) === "playwright" ? "playwright" : "vitest";
+const module = runner === "playwright" ? "@playwright/test" : "vitest";
+const prelude = useJest ? "" : "import { test, expect } from '" + module + "';";
 
-// Both demos run the same cases using the runner's native module format.
+// Run the same cases using the runner's native module format.
 const imports = useJest
   ? `const { total } = require('./cart.js');
 const { existsSync, writeFileSync } = require('node:fs');`
-  : `import { test, expect } from 'vitest';
+  : `${prelude}
 import { existsSync, writeFileSync } from 'node:fs';
 import { total } from './cart.js';`;
 const cart = imports + `
@@ -57,7 +59,6 @@ test('two items at two dollars', () => expect(total(2, 2)).toBe(4));
 function prepareCart(repo) {
   repo.write("cart.js", verify ? broken : correct);
   if (changed) {
-    const prelude = useJest ? "" : "import { test, expect } from 'vitest';";
     repo.write("tax.test.js", prelude + "test('legacy tax rule', () => expect(0.1).toBe(0.2));");
     repo.git("add", "tax.test.js");
   }

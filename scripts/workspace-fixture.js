@@ -15,9 +15,12 @@ export function workspaceFixture(manager, runner = "vitest", verify = false) {
     mkdirSync(core, { recursive: true });
     mkdirSync(web);
     mkdirSync(join(cwd, "node_modules"));
-    symlinkSync(join(import.meta.dirname, "../node_modules", runner), join(cwd, "node_modules", runner));
+    const playwright = runner === "playwright";
+    const source = playwright ? "@playwright/test" : runner;
+    if (playwright) mkdirSync(join(cwd, "node_modules/@playwright"));
+    symlinkSync(join(import.meta.dirname, "../node_modules", source), join(cwd, "node_modules", source));
     mkdirSync(join(cwd, "node_modules/.bin"));
-    const bin = runner === "jest" ? "../jest/bin/jest.js" : "../vitest/vitest.mjs";
+    const bin = { jest: "../jest/bin/jest.js", vitest: "../vitest/vitest.mjs", playwright: "../@playwright/test/cli.js" }[runner];
     symlinkSync(bin, join(cwd, "node_modules/.bin", runner));
     const modules = join(pnpm ? web : cwd, "node_modules/@shop");
     mkdirSync(modules, { recursive: true });
@@ -29,13 +32,13 @@ export function workspaceFixture(manager, runner = "vitest", verify = false) {
     write("packages/web/package.json", JSON.stringify({
       name: "@shop/web",
       dependencies: { "@shop/core": pnpm ? "workspace:*" : "*" },
-      scripts: { test: runner === "jest" ? "jest --runInBand" : "vitest run" },
+      scripts: { test: { jest: "jest --runInBand", vitest: "vitest run", playwright: "playwright test" }[runner] },
     }));
     const correct = "exports.total = (price, quantity) => price * quantity;";
     const broken = "exports.total = (price, quantity) => price + quantity;";
     const imports = runner === "jest"
       ? "const { total } = require('@shop/core');"
-      : "import { test, expect } from 'vitest';\nimport { total } from '@shop/core';";
+      : "import { test, expect } from '" + source + "';\nimport { total } from '@shop/core';";
     const test = imports + "\ntest('cart total', () => expect(total(3, 4)).toBe(12));";
     write("packages/core/index.js", verify ? broken : correct);
     if (!verify) write("packages/web/cart.test.js", test);
