@@ -39,6 +39,24 @@
     "base": { "type": ["string", "null"] },
     "baseRef": { "type": "string" },
     "baseMode": { "enum": ["exact", "merge-base"] },
+    "changed": {
+      "type": "object",
+      "required": ["mode", "files", "testFiles"],
+      "properties": {
+        "mode": { "enum": ["none", "related", "full"] },
+        "files": {
+          "description": "Changed paths relative to the Git root, including non-ignored untracked files.",
+          "type": "array", "items": { "type": "string" }, "uniqueItems": true
+        },
+        "testFiles": {
+          "description": "Files with test cases in the initial report, relative to the runner directory.",
+          "type": "array", "items": { "type": "string" }, "uniqueItems": true
+        },
+        "reason": { "type": "string" }
+      },
+      "if": { "properties": { "mode": { "const": "full" } } },
+      "then": { "required": ["reason"] }
+    },
     "bisect": {
       "type": "object",
       "required": ["head", "commitCount", "checkedCommits"],

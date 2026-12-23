@@ -183,6 +183,17 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
     lines.push(label + format(ref + base.slice(0, 8)));
     if (report.appliedTests) lines.push("Current test files applied to base: " + report.appliedTests.length);
   }
+  if (report.changed) {
+    const { mode, files, testFiles, reason } = report.changed;
+    const count = files.length + (files.length === 1 ? " changed file" : " changed files");
+    if (mode === "none") lines.push("No changes since the base. Test runner skipped.");
+    else if (mode === "full") lines.push(count + " · Full test scope · " + format(reason));
+    else if (!testFiles.length && !problems.length) lines.push(count + " · No related tests found.");
+    else {
+      const label = testFiles.length === 1 ? " related test file" : " related test files";
+      lines.push(count + " · " + testFiles.length + label);
+    }
+  }
   if (report.only) {
     lines.push("Showing " + failures.length + " of " + failed + " · " + report.only.join(", "));
   }
@@ -199,7 +210,7 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
       lines.push((markdown ? "- " : "  ") + format(stage) + "  " + elapsed(durationMs));
     }
   }
-  if (!failed && !report.verification && !problems.length && (!quiet || markdown)) {
+  if (!failed && !report.verification && !problems.length && (!report.changed || total) && (!quiet || markdown)) {
     lines.push("", "No failed tests. No comparison needed.");
   }
   return lines;

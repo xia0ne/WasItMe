@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { applyTestFile, baselineInfo, hasTestFile, testChanges, withCheckout } from "./git.js";
-import { reproduce, run, selectRunner } from "./run.js";
+import { reproduce, run, selectRunner, validateChangedCommand } from "./run.js";
+import { changedScope } from "./changed.js";
 import { selectWorkspace } from "./workspace.js";
 import { testLookup } from "./results.js";
 import { bisect } from "./bisect.js";
@@ -180,13 +181,23 @@ export async function analyze(command, options, tmp, log) {
     }
   }
 
+  function resolveBase() {
+    operation = "base-resolution";
+    const base = measure("base-resolution", () => baselineInfo(options.base));
+    report.base = base.sha;
+    report.baseRef = base.ref;
+    report.baseMode = options.base ? "exact" : "merge-base";
+  }
+
   async function collect(dir, stage, targets = [], historical = false) {
     const start = performance.now();
     const previous = operation;
     operation = stage;
     try {
       const output = join(tmp, stage + ".json");
-      const result = await run(command, dir, output, files(targets), options.timeout, runner);
+      // Retries and historical checkouts use the concrete files from the initial run.
+      const changedBase = stage === "initial" && report.changed?.mode === "related" ? report.base : undefined;
+      const result = await run(command, dir, output, files(targets), options.timeout, runner, changedBase);
       if (!historical) {
         for (const problem of result.diagnostics) {
           report.diagnostics.push({ ...problem, stage });
@@ -206,9 +217,21 @@ export async function analyze(command, options, tmp, log) {
     operation = "initial";
     runner = selectRunner(command, options.runner, cwd);
     report.runner = runner.id;
+    if (options.changed) {
+      validateChangedCommand(runner, command);
+      resolveBase();
+      operation = "changed";
+      report.changed = measure("changed", () => changedScope(report.base, cwd, runner));
+      if (report.changed.mode === "none") {
+        if (verifyFix) report.diagnostics.push({ code: "no-tests", stage: "changed", message: "No changes to verify." });
+        return report;
+      }
+      if (report.changed.reason) log("Running the full scope: " + report.changed.reason);
+    }
     log("Running tests…");
     const first = await collect(cwd, "initial");
     report.total = first.tests.length;
+    if (report.changed) report.changed.testFiles = files(first.tests).sort();
     selected = first.tests
       .filter((t) => t.status === "failed" || (verifyFix && t.status === "passed"))
       .map((t) => ({
@@ -238,11 +261,7 @@ export async function analyze(command, options, tmp, log) {
     }
     if (!pending.length) return report;
 
-    operation = "base-resolution";
-    const base = measure("base-resolution", () => baselineInfo(options.base));
-    report.base = base.sha;
-    report.baseRef = base.ref;
-    report.baseMode = options.base ? "exact" : "merge-base";
+    if (!report.base) resolveBase();
     measure("test-changes", () => annotateChanges(report, selected, cwd));
     log("Comparing " + pending.length + " test(s) against " + report.base.slice(0, 8) + "…");
     operation = "checkout";
@@ -267,7 +286,7 @@ export async function analyze(command, options, tmp, log) {
       await bisect(report, { tmp, cwd, collect, measure, log, baseRetries });
     }
   } catch (error) {
-    const gitOperation = ["workspace", "base-resolution", "checkout", "bisect"].includes(operation);
+    const gitOperation = ["workspace", "base-resolution", "changed", "checkout", "bisect"].includes(operation);
     const code = error.diagnosticCode ?? (gitOperation ? operation : "runner-error");
     report.diagnostics.push({ code, stage: operation, message: error.message });
     for (const test of selected) {

@@ -8,7 +8,7 @@ import { workspaces } from "./workspace.js";
 
 export class IncompatibleCheckout extends Error {}
 
-const manifests = [
+export const manifests = [
   "package.json", "package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
   "yarn.lock", "bun.lock", "bun.lockb", "npm-shrinkwrap.json",
 ];

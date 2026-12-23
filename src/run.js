@@ -49,7 +49,7 @@ export function findRunner(dir, runner) {
   }
 }
 
-function invocation(runner, command, files, output) {
+function runnerArgs(runner, command) {
   const [program = runner.id, ...args] = command;
   const direct = program === runner.id;
   if (args[0] === "run" && program !== "jest") args.shift();
@@ -61,8 +61,34 @@ function invocation(runner, command, files, output) {
   if (conflict) {
     throw runnerError("usage", "Unsupported " + runner.label + " option: " + conflict);
   }
+  return args;
+}
+
+export function validateChangedCommand(runner, command) {
+  const args = runnerArgs(runner, command);
+  if (args.some((arg) => /^--(?:no-?)?(?:changed|pass-?with-?no-?tests)(?:=|$)/i.test(arg))) {
+    throw runnerError("usage", "--changed manages runner change selection and empty test runs.");
+  }
+  // Jest silently disables changedSince when given a positional test path.
+  if (runner === jest) {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (!arg.startsWith("-") || /^--(?:all|run-?tests-?by-?path|changed-?files-?with-?ancestor)(?:=|$)/i.test(arg)) {
+        throw runnerError("usage", "--changed requires Jest without path filters. Use -t for names and --option=value for other flags.");
+      }
+      if (/^(?:-t|-c|-w|--(?:test-?name-?pattern|config|max-?workers))$/i.test(arg)) i++;
+    }
+  }
+}
+
+function invocation(runner, command, files, output, changedBase) {
+  const [program = runner.id] = command;
+  const args = runnerArgs(runner, command);
+  if (changedBase) {
+    args.push((runner === jest ? "--changedSince=" : "--changed=") + changedBase, "--passWithNoTests");
+  }
   const flags = runner.arguments(args, files, output);
-  if (direct) return [program, ...flags];
+  if (program === runner.id) return [program, ...flags];
   return [program, "test", ...(program === "npm" ? ["--"] : []), ...flags];
 }
 
@@ -143,9 +169,9 @@ async function waitForRunner(child, timeoutSeconds) {
   }
 }
 
-export async function run(command, cwd, output, files = [], timeoutSeconds, runner) {
+export async function run(command, cwd, output, files = [], timeoutSeconds, runner, changedBase) {
   runner ??= selectRunner(command, undefined, cwd);
-  const [program, ...args] = invocation(runner, command, files, output);
+  const [program, ...args] = invocation(runner, command, files, output, changedBase);
   const direct = program === runner.id;
   if (direct) args.unshift(findRunner(cwd, runner));
   const env = {
@@ -181,7 +207,10 @@ export async function run(command, cwd, output, files = [], timeoutSeconds, runn
     );
   let report;
   try {
-    report = runner.parse(JSON.parse(readFileSync(output, "utf8")), cwd);
+    const raw = JSON.parse(readFileSync(output, "utf8"));
+    report = runner.parse(raw, cwd);
+    if (changedBase && code === 0 && raw?.success === true && raw.testResults?.length === 0 &&
+        raw.numTotalTests === 0 && !report.diagnostics.length) return report;
   } catch (error) {
     throw runnerError("invalid-report", error.message);
   }

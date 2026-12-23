@@ -19,6 +19,7 @@ const help =
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
+  "  --changed          Select tests related to Git changes since the baseline\n" +
   "  --bisect           Locate regressions on the first-parent path from base to HEAD\n" +
   "  --no-config        Ignore wasitme.config.json at the Git root\n" +
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
@@ -65,6 +66,7 @@ function parseOptions(args, program, inspecting) {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       base: { type: "string" },
+      changed: { type: "boolean" },
       bisect: { type: "boolean" },
       runner: { type: "string" },
       workspace: { type: "string", multiple: true },
@@ -193,6 +195,7 @@ export async function main(argv) {
       command,
       {
         base: values.base,
+        changed: values.changed,
         bisect: values.bisect,
         runner: values.runner,
         workspace: values.workspace?.[0],
