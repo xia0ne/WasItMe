@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { jest } from "./jest.js";
 import { playwright } from "./playwright.js";
@@ -12,7 +12,36 @@ function runnerError(diagnosticCode, message) {
 
 const runners = { vitest, jest, playwright };
 
-export function selectRunner(command, requested, cwd = process.cwd()) {
+function packageInfo(cwd) {
+  const path = join(cwd, "package.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+}
+
+function scriptRunner(script) {
+  if (typeof script !== "string") return;
+  const match = /^\s*(vitest|jest|playwright\s+test)(?:\s|$)/.exec(script);
+  return match?.[1].split(/\s/)[0];
+}
+
+// Inspect declarations only. Loading a runner configuration can execute project code.
+export function detectRunners(cwd) {
+  const pkg = packageInfo(cwd);
+  const script = scriptRunner(pkg.scripts?.test);
+  if (script) return [script];
+  const configs = new Set();
+  for (const entry of readdirSync(cwd, { withFileTypes: true })) {
+    const match = /^(vitest|jest|playwright)\.config\.(?:[cm]?[jt]s|json)$/.exec(entry.name);
+    if (match && entry.isFile()) configs.add(match[1]);
+  }
+  if (pkg.jest != null) configs.add("jest");
+  if (configs.size) return Object.keys(runners).filter(name => configs.has(name));
+  return Object.keys(runners).filter(name => {
+    const dependency = name === "playwright" ? "@playwright/test" : name;
+    return pkg.devDependencies?.[dependency] || pkg.dependencies?.[dependency];
+  });
+}
+
+export function selectRunner(command, requested, cwd) {
   const [program] = command;
   if (requested !== undefined && !Object.hasOwn(runners, requested)) {
     throw runnerError("usage", "--runner expects vitest, jest or playwright.");
@@ -27,14 +56,16 @@ export function selectRunner(command, requested, cwd = process.cwd()) {
     throw runnerError("usage", "Supported commands: vitest run, jest, playwright test, npm test, pnpm test, yarn test.");
   }
   if (requested) return runners[requested];
-  // Only infer an unambiguous script. Wrappers can specify --runner explicitly.
-  const manifest = join(cwd, "package.json");
-  if (program && existsSync(manifest)) {
-    const script = JSON.parse(readFileSync(manifest, "utf8")).scripts?.test;
-    if (/^\s*jest(?:\s|$)/.test(script)) return jest;
-    if (/^\s*playwright\s+test(?:\s|$)/.test(script)) return playwright;
+  if (!cwd) {
+    // Standalone reproducer construction has no selected project directory.
+    const script = program && scriptRunner(packageInfo(process.cwd()).scripts?.test);
+    return runners[script] ?? vitest;
   }
-  return vitest;
+  const candidates = detectRunners(cwd);
+  if (candidates.length > 1) {
+    throw runnerError("usage", "Multiple test runners detected: " + candidates.join(", ") + ". Choose one with --runner.");
+  }
+  return runners[candidates[0]] ?? vitest;
 }
 
 export function findRunner(dir, runner) {
@@ -89,11 +120,8 @@ export function validateChangedCommand(runner, command) {
 export function validateWorkerOptions(runner, command, cwd) {
   const args = runnerArgs(runner, command);
   if (command.length && command[0] !== runner.id) {
-    const manifest = join(cwd, "package.json");
-    if (existsSync(manifest)) {
-      const script = JSON.parse(readFileSync(manifest, "utf8")).scripts?.test;
-      if (typeof script === "string") args.push(...script.split(/\s+/));
-    }
+    const script = packageInfo(cwd).scripts?.test;
+    if (typeof script === "string") args.push(...script.split(/\s+/));
   }
   const flags = {
     vitest: /^--(?:max-?workers|(?:no-?)?file-?parallelism)(?:=|$)/i,
