@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.5.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.6.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -27,6 +27,7 @@
 | 哪些测试依赖我改过的文件？ | `wasitme --changed --base HEAD` | [关联测试文件和实际运行范围](#按改动筛选测试) |
 | 当前分支新增了哪些失败？ | `wasitme --only branch-only` | 默认对照分叉点，只显示基线上通过的失败用例 |
 | 哪些测试反复出现重试才通过的情况？ | `wasitme history --flaky` | [多次记录中出现的不稳定候选用例](#本地测试历史) |
+| 哪些失败可能相互关联？ | `wasitme --diagnose` | [错误分组和排查建议](#按相似错误分组) |
 | 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
 | 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
 | PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
@@ -108,7 +109,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.5.0.tgz
+npm install --global --offline ./wasitme-1.6.0.tgz
 wasitme --version
 ```
 
@@ -299,6 +300,17 @@ WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要�
 ```
 
 命令行参数和 Action 输入优先。直接指定 `jest` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
+
+## 按相似错误分组
+
+```bash
+wasitme --diagnose --html findings.html
+wasitme --diagnose --only branch-only,unknown --json
+```
+
+`--diagnose` 对 `--only` 筛选后的首次失败用例分组，按组内用例数从多到少排列。展开 HTML 报告的 **Failure patterns** 可跳转到每个用例。排查建议结合错误类型、判定结果、测试行改动和共同的首次失败提交生成。判断是否存在共同根因时，请核对各用例证据。退出策略仍按原始判定执行。
+
+JSON 的 `diagnosis[].members` 是 `failures` 数组中从零开始的索引。`match` 取值为 `exact`、`normalized` 或 `single`。归一化忽略非断言错误里的 ISO 时间戳和 UUID，保留断言值、状态码和端口号。缺失错误信息的用例各自单列。在 Action 中设置 `diagnose: 'true'` 可将分组写入摘要。
 
 ## 报告与 CI
 

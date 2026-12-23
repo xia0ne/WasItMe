@@ -21,13 +21,15 @@ test("an offline HTML report escapes test output, filters details and protects e
   t.after(repo.cleanup);
   repo.write("new.test.js", "import {test} from 'vitest';test('new failure',()=>{throw Error('private')});");
   const path = join(repo.cwd, "test report.html");
-  const report = run(repo, 2, "--only=also-on-base", "--html", path);
+  const report = run(repo, 2, "--only=also-on-base", "--diagnose", "--html", path);
   const html = readFileSync(path, "utf8");
   assert.equal(report.summary.failed, 2);
   assert.match(html, /2 failed \/ 3 tests/);
   assert.match(html, /&lt;\/script&gt;&lt;img src=x&gt;/);
   assert.match(html, /&lt;bad&gt; &amp; worse/);
   assert.match(html, /Copy command/);
+  assert.match(html, /Failure patterns \(1\)/);
+  assert.match(html, /href="#case-0"/);
   assert.match(html, /default-src 'none'/);
   assert.doesNotMatch(html, /<img|private|new failure/);
   const again = run(repo, 2, "--html", path);

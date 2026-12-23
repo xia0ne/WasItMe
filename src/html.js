@@ -13,6 +13,22 @@ const titles = {
   "still-failing": "Still failing", "introduced-failure": "Introduced failure",
 };
 
+function patterns(report, tests) {
+  if (!report.diagnosis?.length) return "";
+  // Fix verification also displays initially passing tests in their original order.
+  const positions = tests.flatMap((test, i) => test.runs.current[0].status === "failed" ? [i] : []);
+  const groups = report.diagnosis.map(({ category, match, members, hint }) => {
+    const links = members.map(index => {
+      const { file, name } = report.failures[index];
+      return `<li><a href="#case-${positions[index]}">${escape(file)} › ${escape(name)}</a></li>`;
+    });
+    return `<li><strong>${escape(category)} · ${members.length} · ${escape(match)}</strong>
+      <div>${escape(hint)}</div><ul>${links.join("")}</ul></li>`;
+  });
+  return `<details class="patterns"><summary>Failure patterns (${groups.length})</summary>
+    <ol>${groups.join("")}</ol></details>`;
+}
+
 function comparison(test, cwd, count, index) {
   const evidence = [];
   const errors = new Set();
@@ -37,7 +53,7 @@ function comparison(test, cwd, count, index) {
     else evidence.push("Bisect inconclusive · " + trace.reason);
   }
   const command = rerunCommand(test, cwd);
-  return `<details class="case" data-verdict="${escape(test.verdict)}" ${index === 0 ? "open" : ""}>
+  return `<details id="case-${index}" class="case" data-verdict="${escape(test.verdict)}" ${index === 0 ? "open" : ""}>
     <summary><span><strong>${escape(test.name)}</strong><small>${escape(location)}</small></span>
       <b class="${escape(test.verdict)}">${titles[test.verdict]}</b></summary>
     <div class="body">${evidence.filter(Boolean).map(line => `<div>${escape(line)}</div>`).join("")}
@@ -65,6 +81,13 @@ function controls() {
   }
   search.oninput = select.onchange = filter;
   filter();
+  for (const link of document.querySelectorAll(".patterns a")) {
+    link.onclick = () => {
+      search.value = select.value = "";
+      filter();
+      document.querySelector(link.hash).open = true;
+    };
+  }
   for (const button of document.querySelectorAll(".command button")) {
     button.onclick = async () => {
       const code = button.previousElementSibling;
@@ -111,6 +134,10 @@ output { min-width:70px; text-align:right }
 button,summary,select { cursor:pointer }
 button:hover,summary:hover { background:#f5f9fd }
 details { margin:10px 0; overflow:hidden }
+.patterns ol { margin:0 24px 20px; padding-left:20px }
+.patterns ul { margin:6px 0 14px; padding-left:15px }
+.patterns a { color:#315caa }
+.case:target { border-color:#315caa }
 summary { padding:18px; list-style:none }
 summary::-webkit-details-marker { display:none }
 summary:before { content:'›'; font-size:22px; color:#627389 }
@@ -157,6 +184,7 @@ ${report.delta ? `<p>${escape(deltaLine(report.delta))}</p>` : ""}
 <section>${Object.entries(totals).map(([key, total]) =>
     `<div class="${key}"><strong>${total}</strong><b>${titles[key]}</b></div>`).join("")}</section>
 ${[...report.problems, report.changeWarning].filter(Boolean).map(message => `<aside>${escape(message)}</aside>`).join("")}
+${patterns(report, tests)}
 ${tests.length ? `<nav><input type="search" placeholder="Search tests or files" aria-label="Search tests or files">
 <select aria-label="Verdict"><option value="">All verdicts</option>${[...new Set(tests.map(t => t.verdict))]
     .map(verdict => `<option value="${escape(verdict)}">${titles[verdict]}</option>`).join("")}</select><output></output></nav>` : ""}

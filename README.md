@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.5.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.6.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -27,6 +27,7 @@
 | Which tests depend on the files I edited? | `wasitme --changed --base HEAD` | [Related test files and selection scope](#run-tests-related-to-changes) |
 | Which failures are new on this branch? | `wasitme --only branch-only` | Persistent failures that pass on the base (the branch point by default) |
 | Which tests repeatedly pass on retry? | `wasitme history --flaky` | [Candidates across recorded runs](#local-test-history) |
+| Which failures look related? | `wasitme --diagnose` | [Error patterns and suggested checks](#group-similar-failures) |
 | Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
 | Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
 | What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
@@ -108,7 +109,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.5.0.tgz
+npm install --global --offline ./wasitme-1.6.0.tgz
 wasitme --version
 ```
 
@@ -299,6 +300,17 @@ Create `wasitme.config.json` at the Git root. All six settings are optional and 
 ```
 
 CLI flags and Action inputs override these defaults. A direct `jest` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
+
+## Group similar failures
+
+```bash
+wasitme --diagnose --html findings.html
+wasitme --diagnose --only branch-only,unknown --json
+```
+
+`--diagnose` groups initial failures after `--only`, largest groups first. Open **Failure patterns** in the HTML report to jump to individual cases. Suggestions use the error category, verdicts, changed lines and any shared first failing commit. Check the individual evidence before inferring a shared cause. The original verdicts still drive the exit policy.
+
+JSON `diagnosis[].members` contains zero-based indexes into `failures`. `match` is `exact`, `normalized` or `single`. Normalization ignores ISO timestamps and UUIDs in non-assertion messages, preserving assertion values, status codes and ports. Missing messages stay separate. Set `diagnose: 'true'` in the Action to include the groups in the summary.
 
 ## Reports and CI
 

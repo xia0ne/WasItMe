@@ -1,5 +1,9 @@
 # WasItMe releases
 
+## 1.6.0 · Private release
+
+- Added `--diagnose` and the Action input `diagnose` to group similar failures and suggest checks based on verdicts, source changes and bisection evidence. HTML groups link to individual cases, and v1 JSON exposes the groups under `diagnosis`.
+
 ## 1.5.0 · Private release
 
 - Added `--save-json`, `--previous` and `history --trend` for count changes across test reports and local runs.
