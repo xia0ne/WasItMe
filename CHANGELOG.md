@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.11.0 · Private release
+
+- Added `--agent` for single-line JSON with complete counts, priority cases, verification verdicts and bisection bounds. Use `--save-json` to keep the v1 evidence from the same run.
+- Added `wasitme mcp` with five stdio tools for attribution, verification, bisection, flaky history and fresh summaries. Active comparisons support cancellation and checkout cleanup.
+- Updated the Codex and Claude Code skill and documented the [measured token counts](README.md#report-size) for Vitest, Jest and Playwright Test.
+
 ## 1.10.0 · Private release
 
 - Scoped duplicate-name diagnostics to comparisons that require the ambiguous identity. Passing duplicates in unrelated tests now allow ordinary attribution to complete.

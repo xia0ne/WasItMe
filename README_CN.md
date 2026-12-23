@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.10.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.11.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -35,6 +35,7 @@
 | 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
 | 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
 | PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
+| 让编程助手先看哪里？ | `wasitme --agent --base HEAD` | [优先排查的用例和 MCP 工具](#接入-codex-和-claude-code) |
 
 查看[兼容性实测报告](docs/compatibility.md)，了解 Vue Core、Pinia、Zod、Redux 和 Playwright 示例中所选的 792 个测试、基线耗时及复现步骤。
 
@@ -124,7 +125,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.10.0.tgz
+npm install --global --offline ./wasitme-1.11.0.tgz
 wasitme --version
 ```
 
@@ -428,7 +429,49 @@ github-token: ${{ github.token }}
 
 可在 `AGENTS.md` 或 `CLAUDE.md` 中加入以下说明。
 
-> 本地修改后测试失败时，运行 `wasitme --base HEAD --quiet --json`。按需追加 `--runner jest` 或 `--runner playwright`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
+> 本地修改后测试失败时，运行 `wasitme --base HEAD --agent`。按需追加 `--runner jest` 或 `--runner playwright`。即使退出码非零也要读取报告。优先检查仅在当前分支失败的用例，说明无法判断的原因，修复后重跑受影响的测试。
+
+### 精简输出
+
+```bash
+wasitme --base HEAD --agent --save-json full.json
+wasitme --verify-fix --base HEAD --agent -- vitest run src/cart.test.ts -t subtotal
+```
+
+`--agent` 输出单行 JSON。即使使用 `--only`，`failed`、`branchOnly`、`existing`（基线已有）、`retryPassed` 和 `unknown` 仍统计首次运行的全部失败。先看 `exitCode`、`diagnostics` 和存在时的 `changed.mode`，再按 `suggestedFocus` 定位优先排查的用例。验证修复时看 `verification` 中各类结果的数量，二分定位时看 `cases[].bisect.firstBad` 中的首次失败提交 SHA。
+
+精简结果最多展示十个用例和五条诊断，超出部分分别计入 `omittedCases` 和 `omittedDiagnostics`。超过 240 个字符的名称和消息以 `…` 结尾。用 `--save-json` 指定新路径即可保存同一次运行的 v1 报告，包含每次尝试、错误，以及按需开启的耗时或诊断分组。需要全部失败详情时请省略 `--only`。
+
+### 通过标准输入输出接入 MCP
+
+安装私有 CLI 后，按客户端选择一条命令。在可信的目标项目中启动服务，测试会执行工作区和所选 Git 版本中的代码。
+
+```bash
+codex mcp add wasitme -- wasitme mcp
+claude mcp add --transport stdio wasitme -- wasitme mcp
+```
+
+| 工具 | 参数示例 | 结果 |
+| --- | --- | --- |
+| `check_failures` | `{"base":"HEAD","changed":true}` | 本地回归、已有失败、重试通过和无法判断的用例 |
+| `verify_fix` | `{"base":"HEAD","workspace":"@shop/web"}` | 与存在缺陷的版本对照，验证修复 |
+| `find_regression` | `{"base":"HEAD~8"}` | 从指定的已通过测试的第一父链祖先提交开始二分定位 |
+| `get_flaky_tests` | `{"limit":5}` | 查询本地历史中至少两轮重试才通过的用例 |
+| `get_test_summary` | `{"runner":"jest"}` | 重新运行对照，返回计数和诊断 |
+
+除 `get_flaky_tests` 外，其他工具都会启动测试，支持 `base`、`workspace`、`runner`、`changed`、`retries`、`baseRetries`、`timeout`（每次执行的秒数上限）和 `record`。用 `record: true` 保存历史。归因和二分时可用 `applyTestsToBase` 将当前失败的测试文件复制到对照版本。需要指定文件或框架参数时使用 CLI。每条连接同时执行一个工具，取消后会停止测试并清理临时工作树。测试失败时读取 `exitCode`，工具参数校验失败或运行出现诊断时 `isError` 为真。
+
+### 报告大小实测
+
+在 Node 24 的四用例 demo 中，精简结果比去掉空白的 v1 JSON **少用 79%–84% 的 token**。仅统计 CLI 报告正文，去掉首尾空白后用 `tiktoken` 0.14.0 的 `o200k_base` 编码。每格依次列出 UTF-8 字节数和 token 数。
+
+| 框架 | v1 JSON | 去掉空白的 v1 | `--agent` |
+| --- | ---: | ---: | ---: |
+| Vitest | 5,157 / 1,429 | 3,254 / 932 | 631 / 193 |
+| Jest | 5,465 / 1,505 | 3,526 / 1,008 | 628 / 189 |
+| Playwright Test | 5,934 / 1,680 | 3,959 / 1,175 | 635 / 190 |
+
+在源码仓库运行 `npm run --silent demo -- --runner vitest --agent --save-json full.json > agent.json`。换成 `jest` 和 `playwright` 时分别使用新路径。用 `JSON.stringify(JSON.parse(text))` 去掉多余空白。每次运行的提交 ID 和耗时会有差异。
 
 ### JSON 协议
 

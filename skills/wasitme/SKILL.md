@@ -1,13 +1,22 @@
 ---
 name: wasitme
-description: Triage Vitest, Jest or Playwright Test failures in a Git project with WasItMe. Use to attribute failures, investigate similar errors and recurring retry passes, find the first failing commit, verify a fix or interpret WasItMe reports and GitHub Actions summaries.
+description: Triage Vitest, Jest or Playwright Test failures in a Git project with the WasItMe CLI or MCP tools. Use to attribute failures, investigate similar errors and recurring retry passes, find the first failing commit, verify a fix or interpret WasItMe reports and GitHub Actions summaries.
 ---
 
 # WasItMe
 
 Use a supplied report when it covers the requested revision, runner and test scope. Otherwise run WasItMe in the target project with its installed dependencies. Use the linked CLI or replace `wasitme` with `node /path/to/WasItMe/bin/wasitme.js` from the available checkout.
 
-- For uncommitted changes, run `wasitme --quiet --json --base HEAD`. This includes other edits in the worktree.
+## Choose the scope and output
+
+For local edits, start with `wasitme --agent --base HEAD` or MCP `check_failures` with `{"base":"HEAD"}`. Include other edits in the worktree when explaining results. Run only in a trusted project against trusted revisions.
+
+- With MCP, check the server's working directory and pass `workspace`, `runner` and `changed` as needed. Use `find_regression` with an explicit passing `base`, `verify_fix` with a buggy base, or `get_flaky_tests` for local history. `get_test_summary` reruns tests. Reuse existing counts when available. Use the CLI for file filters, test names and package scripts.
+- Read compact `failed`, `branchOnly`, `existing`, `retryPassed` and `unknown` even on nonzero exits. Inspect `diagnostics`, then `cases` and `suggestedFocus`. In verification mode, `verification` counts each verdict and `cases` holds individual results. In a bisection, `cases[].bisect.firstBad` is a SHA.
+- Check `only`, `omittedCases` and `omittedDiagnostics`. Compact results show up to ten cases and five diagnostics. For attempts, exact errors, truncated names, per-file scope or missing cases, use the full v1 report described below. Add `--save-json <new-path>` to `--agent` to capture it in the same run, or use `--quiet --json`. Omit `--only` to retain all failures.
+
+## Inspect a full report
+
 - For historical evidence, use `wasitme history --flaky --json` or `wasitme history --regressions --json`. A flaky candidate passed on retry in at least two recorded runs. Report the count and last observation. Add `--record` when the user wants to save a run in the history shared by this repository's worktrees.
 - When asked to run only affected tests, add `--changed` before the separator. Use `-t` for Jest names and omit positional Jest paths. Check `changed.mode`, `changed.reason` and `changed.testFiles`. A `related` run covers the runner's dependency graph, `full` covers the selected scope, and `none` skips the runner. Report a zero-test result explicitly.
 - Check `wasitme.config.json` at the Git root for the configured base, runner, retries, timeout and failure policy. Explicit flags override defaults. For a whole branch, omitting `--base` uses the merge base only when no base is configured. An explicit ref selects its exact commit.

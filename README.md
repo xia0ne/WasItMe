@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.10.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.11.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -35,6 +35,7 @@
 | Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
 | Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
 | What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
+| Where should an agent start? | `wasitme --agent --base HEAD` | [Priority cases and MCP tools](#codex-and-claude-code) |
 
 See [compatibility measurements](docs/compatibility.md) for the 792 selected tests from Vue Core, Pinia, Zod, Redux and Playwright examples, including baseline timings and reproduction steps.
 
@@ -124,7 +125,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.10.0.tgz
+npm install --global --offline ./wasitme-1.11.0.tgz
 wasitme --version
 ```
 
@@ -428,7 +429,49 @@ Make the CLI available in the target project with `npm link` from this checkout,
 
 Example guidance for `AGENTS.md` or `CLAUDE.md`
 
-> When tests fail after local edits, run `wasitme --base HEAD --quiet --json` and add `--runner jest` or `--runner playwright` as appropriate. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
+> When tests fail after local edits, run `wasitme --base HEAD --agent` and add `--runner jest` or `--runner playwright` as appropriate. Read the report even on a nonzero exit. Inspect branch-only failures first, flag incomplete evidence and rerun the affected tests after a fix.
+
+### Compact output
+
+```bash
+wasitme --base HEAD --agent --save-json full.json
+wasitme --verify-fix --base HEAD --agent -- vitest run src/cart.test.ts -t subtotal
+```
+
+`--agent` writes a single JSON line. `failed`, `branchOnly`, `existing` (also on base), `retryPassed` and `unknown` count all initial failures, even with `--only`. Inspect `exitCode`, `diagnostics` and `changed.mode` when present. `suggestedFocus` lists locations from the priority cases. Check `verification` for counts by fix verdict and `cases[].bisect.firstBad` for the first failing SHA.
+
+The compact view includes up to ten cases and five diagnostics. `omittedCases` and `omittedDiagnostics` count further entries. Names and messages longer than 240 characters end in `…`. Use `--save-json` with a new path for the v1 report from the same run, including attempts, errors and requested timings or diagnosis. Omit `--only` to retain every failure.
+
+### MCP over stdio
+
+After installing the private CLI, choose the command for your client. Launch the server in the trusted project under test. The runner executes code from that checkout and the chosen Git revisions.
+
+```bash
+codex mcp add wasitme -- wasitme mcp
+claude mcp add --transport stdio wasitme -- wasitme mcp
+```
+
+| Tool | Example arguments | Result |
+| --- | --- | --- |
+| `check_failures` | `{"base":"HEAD","changed":true}` | Local regressions, existing failures, retry passes and gaps |
+| `verify_fix` | `{"base":"HEAD","workspace":"@shop/web"}` | Verification against the revision with the bug |
+| `find_regression` | `{"base":"HEAD~8"}` | Bisection from a required known passing first-parent ancestor |
+| `get_flaky_tests` | `{"limit":5}` | Retry passes in at least two recorded runs, from local history |
+| `get_test_summary` | `{"runner":"jest"}` | Fresh comparison with counts and diagnostics |
+
+All tools except `get_flaky_tests` start tests and accept `base`, `workspace`, `runner`, `changed`, `retries`, `baseRetries`, `timeout` (seconds per invocation) and `record`. Set `record: true` to save history. `applyTestsToBase` overlays failing test files for attribution and bisection. Use the CLI for runner-specific flags and file filters. Each stdio connection runs one tool at a time. Cancellation stops the runner and releases the checkout. Test failures return a report with `exitCode`. Invalid arguments and operational diagnostics set `isError`.
+
+### Report size
+
+For the four-case demo on Node 24, the compact view used **79–84% fewer tokens** than minified v1 JSON. These measurements cover the CLI payload only. Each cell gives UTF-8 bytes / tokens, using `tiktoken` 0.14.0 with `o200k_base` and trimmed outer whitespace.
+
+| Runner | v1 JSON | Minified v1 | `--agent` |
+| --- | ---: | ---: | ---: |
+| Vitest | 5,157 / 1,429 | 3,254 / 932 | 631 / 193 |
+| Jest | 5,465 / 1,505 | 3,526 / 1,008 | 628 / 189 |
+| Playwright Test | 5,934 / 1,680 | 3,959 / 1,175 | 635 / 190 |
+
+Run `npm run --silent demo -- --runner vitest --agent --save-json full.json > agent.json` in the source checkout. Repeat with `jest` and `playwright` using fresh paths. Minify with `JSON.stringify(JSON.parse(text))`. Commit IDs and timings vary per run.
 
 ### JSON protocol
 

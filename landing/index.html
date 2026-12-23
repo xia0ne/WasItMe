@@ -125,11 +125,11 @@
       <div class="wrap block split">
         <div>
           <h2 data-zh="快速开始">Get started</h2>
-          <p data-zh="WasItMe v1.10.0 目前采用私有分发。请准备好安装包，以及 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">WasItMe v1.10.0 is distributed privately. You'll need the private tarball, macOS or Linux, Git and Node.js 22.12 or later.</p>
+          <p data-zh="WasItMe v1.11.0 目前采用私有分发。请准备好安装包，以及 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">WasItMe v1.11.0 is distributed privately. You'll need the private tarball, macOS or Linux, Git and Node.js 22.12 or later.</p>
         </div>
         <div class="setup">
           <h3 data-zh="在安装包所在目录运行">Install from the tarball directory</h3>
-          <button class="command" type="button"><code>npm install -g --offline ./wasitme-1.10.0.tgz</code></button>
+          <button class="command" type="button"><code>npm install -g --offline ./wasitme-1.11.0.tgz</code></button>
           <h3 data-zh="进入已安装测试依赖的项目，检查本地改动">Check local edits in your project directory</h3>
           <button class="command" type="button"><code>wasitme doctor --base HEAD</code></button>
           <button class="command" type="button"><code>wasitme --base HEAD -i</code></button>
@@ -141,8 +141,8 @@
       <div>
         <details>
           <summary data-zh="可以和 Codex、Claude Code 一起用吗？">Can I use it with Codex or Claude Code?</summary>
-          <p data-zh="让编程助手读取 JSON 报告，优先检查 branch-only，遇到 unknown 时说明还缺哪些证据。即使退出码非零，也要读取报告。">Have your agent read the JSON report even on a nonzero exit. Start with branch-only cases and ask the agent to explain any missing evidence for unknown results.</p>
-          <button class="command" type="button"><code>wasitme --base HEAD --quiet --json</code></button>
+          <p data-zh="用 --agent 输出精简 JSON，让编程助手先看新增回归。也可以在目标项目用 wasitme mcp 接入五个工具，检查失败、验证修复或定位回归。">Use --agent for compact JSON that highlights new regressions. Run wasitme mcp in the target project to connect five tools for triage, fix verification and regression tracing.</p>
+          <button class="command" type="button"><code>wasitme --base HEAD --agent</code></button>
         </details>
         <details>
           <summary data-zh="如何选择基线？">Which baseline should I use?</summary>
