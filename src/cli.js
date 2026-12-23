@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
 import { manageCache } from "./cache.js";
+import { history, recordingContext, recordRun } from "./history.js";
 import { findGitRoot } from "./workspace.js";
 import { projectDefaults } from "./config.js";
 import { doctor } from "./doctor.js";
@@ -15,7 +16,9 @@ const help =
   "WasItMe · Check Vitest or Jest failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | jest | npm test | pnpm test | yarn test]\n" +
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
-  "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n\n" +
+  "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
+  "  wasitme history [--flaky | --regressions] [--limit N] [--json]\n" +
+  "  wasitme history clear [--json]  Clear this repository's recorded runs\n\n" +
   "  --runner <name>    vitest (default) or jest, including for test scripts\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
@@ -32,6 +35,7 @@ const help =
   "  --fail-on <list>   Fail on any (default) or selected verdicts, e.g. branch-only,unknown\n" +
   "  --timings          Break down test, Git, dependency and cleanup time\n" +
   "  --cache            Reuse verified workspace dependencies for the same base\n" +
+  "  --record           Save a local summary for wasitme history\n" +
   "  --verbose          Show stage timings and full errors in the terminal\n" +
   "  --quiet            Hide progress and summarize terminal results\n" +
   "  --no-color         Disable terminal colors\n" +
@@ -81,6 +85,7 @@ function parseOptions(args, program, inspecting) {
       quiet: { type: "boolean" },
       timings: { type: "boolean" },
       cache: { type: "boolean" },
+      record: { type: "boolean" },
       verbose: { type: "boolean" },
       "no-color": { type: "boolean" },
       report: { type: "string" },
@@ -162,6 +167,7 @@ export function actionInputError(error) {
 }
 
 export async function main(argv) {
+  if (argv[0] === "history") return history(argv.slice(1));
   if (argv[0] === "cache" && argv.length === 2 && ["status", "clear"].includes(argv[1])) {
     console.log(manageCache(tmpdir(), findGitRoot(), argv[1]));
     return;
@@ -186,10 +192,12 @@ export async function main(argv) {
   let options;
   let report = emptyReport();
   let tmp;
+  let recording;
   try {
     options = parseOptions(args, command[0]);
     if (!options) return;
     const { values } = options;
+    if (values.record) recording = recordingContext();
     tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
     report = await analyze(
       command,
@@ -213,7 +221,7 @@ export async function main(argv) {
   } catch (error) {
     if (!options && github) return actionInputError(error);
     if (!args.includes("--json") && !github) throw error;
-    recordError(report, options ? "runner-error" : "usage", error);
+    recordError(report, error.diagnosticCode ?? (options ? "runner-error" : "usage"), error);
     if (!github) console.error("WasItMe: " + error.message);
   } finally {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -235,6 +243,15 @@ export async function main(argv) {
       writeFileSync(values.report, render(output, true, { timings: values.timings }) + "\n", { flag: "wx" });
     } catch (error) {
       recordError(report, "report-write", error);
+      output.exitCode = report.exitCode;
+    }
+  }
+  if (recording && report.runner && (report.total || !report.diagnostics.length)) {
+    try {
+      report.recordedAt = recordRun(recording, report);
+      output.recordedAt = report.recordedAt;
+    } catch (error) {
+      recordError(report, "history-write", error);
       output.exitCode = report.exitCode;
     }
   }

@@ -27,6 +27,14 @@ export function gitRoot() {
   return realpathSync(git("rev-parse", "--show-toplevel"));
 }
 
+export function gitCommonDir() {
+  return realpathSync(git("rev-parse", "--git-common-dir"));
+}
+
+export function headCommit() {
+  return resolve("HEAD");
+}
+
 function resolve(ref) {
   try {
     return git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
@@ -61,7 +69,7 @@ export function isHeadAncestor(sha) {
 
 // A merge represents the point at which the change reached the selected branch.
 export function firstParentHistory(base) {
-  const head = resolve("HEAD");
+  const head = headCommit();
   if (!head) throw new Error("Cannot resolve HEAD for --bisect.");
   if (base === head) return [base];
   const list = git("rev-list", "--first-parent", "--reverse", base + ".." + head);
@@ -210,7 +218,7 @@ export function applyTestFile(dir, file, runner, cwd = process.cwd()) {
 }
 
 function canRegisterWorktree() {
-  const common = git("rev-parse", "--git-common-dir");
+  const common = gitCommonDir();
   const worktrees = join(common, "worktrees");
   try {
     accessSync(existsSync(worktrees) ? worktrees : common, constants.W_OK);

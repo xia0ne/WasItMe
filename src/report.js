@@ -25,7 +25,7 @@ export function parseVerdicts(value, flag) {
   return [...new Set(verdicts)];
 }
 
-function clean(text) {
+export function clean(text) {
   return stripVTControlCharacters(text)
     .replace(/\p{Cc}+/gu, " ")
     .trim();
@@ -169,6 +169,7 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
     const { name, path } = report.workspace;
     lines.push("Workspace  " + format(name ? name + " · " + path : path));
   }
+  if (report.recordedAt && !markdown) lines.push("Saved to local history · " + report.recordedAt);
   if (report.cache) {
     const { reusedFiles, copiedFiles } = report.cache;
     lines.push("Dependency cache  " + reusedFiles + " files reused · " + copiedFiles + " copied");
