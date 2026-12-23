@@ -76,9 +76,18 @@ export function parsePlaywright(report, cwd) {
     for (const child of suite.suites ?? []) visit(child, titles, file);
   }
   for (const suite of report.suites) visit(suite, [], resolve(report.config.rootDir, suite.file));
-  return parseResults({
+  const result = parseResults({
     testResults, wasInterrupted, errors: report.errors, numFailedTests: report.stats?.unexpected,
   }, cwd, format);
+  // The same locator can be polled a different number of times before timeout.
+  // Only normalize the call log, leaving expected/received values intact.
+  for (const test of result.tests) {
+    const log = test.error.lastIndexOf("\nCall log:\n");
+    if (log < 0 || !test.error.startsWith("Error: expect(locator)")) continue;
+    test.error = test.error.slice(0, log) + test.error.slice(log)
+      .replace(/^ +\d+ × locator resolved to /gm, "  - locator resolved to ");
+  }
+  return result;
 }
 
 // Preserve option values when replacing positional file regexes for retries.

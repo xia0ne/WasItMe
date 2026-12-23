@@ -20,6 +20,20 @@ function run(repo, status, ...args) {
 
 const imports = "import { test, expect } from '@playwright/test';\n";
 
+test("Playwright locator polling counts vary across retries but assertion values still matter", () => {
+  function failure(polls, value) {
+    const message = `Error: expect(locator).toHaveText(expected) failed\nReceived: ${value}\n\nCall log:\n    ${polls} × locator resolved to <h1>Cart</h1>`;
+    const result = { status: "failed", error: { message } };
+    const spec = { title: "title", tests: [{ projectName: "", results: [result] }] };
+    return parsePlaywright({
+      config: { rootDir: process.cwd(), projects: [{ name: "" }] },
+      suites: [{ title: "page.spec.js", file: "page.spec.js", specs: [spec] }],
+    }, process.cwd()).tests[0].error;
+  }
+  assert.equal(failure(8, "Cart"), failure(9, "Cart"));
+  assert.notEqual(failure(8, "8 × locator resolved to A"), failure(9, "9 × locator resolved to A"));
+});
+
 test("Playwright keeps projects separate, isolates output and replays one nested tagged case", (t) => {
   const repo = fixture("", "playwright");
   t.after(repo.cleanup);
