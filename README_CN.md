@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.9.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.10.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -35,6 +35,8 @@
 | 哪次提交引入了回归？ | `wasitme --bisect` | [每个用例最后通过和首次失败的提交](#找出首次失败的提交) |
 | 新测试能复现我刚在本地修好的问题吗？ | `wasitme --verify-fix --base HEAD` | [在 `HEAD` 失败、在本地通过的断言](#验证修复) |
 | PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
+
+查看[兼容性实测报告](docs/compatibility.md)，了解 Vue Core、Pinia、Zod、Redux 和 Playwright 示例中所选的 792 个测试、基线耗时及复现步骤。
 
 ## 快速开始
 
@@ -122,7 +124,7 @@ WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里
 在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
 
 ```bash
-npm install --global --offline ./wasitme-1.9.0.tgz
+npm install --global --offline ./wasitme-1.10.0.tgz
 wasitme --version
 ```
 
@@ -368,7 +370,7 @@ wasitme --json > results.json             # 导出基线提交、重试记录和
 - `--quiet` 隐藏进度并精简终端报告，`--verbose` 展开每轮耗时和不同报错，两者互斥。`--no-color` 关闭终端颜色，重定向输出时自动使用纯文本。
 - JSON 用 `durationMs` 记录总耗时，进入基线对照时还会记录 `baseRef` 和 `baseMode`。每个失败用例都带有复现命令参数数组 `reproduce`。有源码位置时，`line`、`column`、`locationKind` 和 `failureLine` 表示定位信息。`fileChange` 表示文件状态，`previousFile` 记录重命名前的路径，`changedLines` 只列出与改动重合的定义行和失败行。
 - JSON 中的 `stages` 记录每轮测试进程的耗时。每个失败用例的 `runs.current` 和 `runs.base` 分别记录当前工作区与基线上的状态、归一化报错和测试框架提供的用例耗时（毫秒）。无法判断时可查看 `reasonCode` 和 `reason`，运行诊断信息在顶层 `problems` 中。
-- 测试套件异常只影响对应文件，重名只影响有歧义的用例。WasItMe 会继续对照其他失败用例，并以退出码 2 结束。全局运行错误会中止对照。
+- 测试套件异常只影响对应文件。重名仅在需要对照该用例时触发退出码 2，验修模式也会对照通过的用例。其他名称唯一的失败用例可继续对照。全局运行错误会中止对照。
 - `--timeout` 为每轮测试单独计时，包括重试和基线对照。取值为 1 到 2147483 的整数秒，默认不限时。运行测试时发生超时或收到 SIGINT、SIGTERM 信号，WasItMe 会终止测试进程组并清理临时工作树。
 
 默认策略 `--fail-on any` 关注全部失败。也可传入与 `--only` 相同的分类名列表，用逗号分隔。策略会检查全部失败，包括筛选后隐藏的用例。例如指定 `--fail-on branch-only` 后，即使存在历史失败、重试通过或基线缺少用例，仍可能返回 0。

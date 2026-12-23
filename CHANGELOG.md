@@ -1,5 +1,10 @@
 # WasItMe releases
 
+## 1.10.0 · Private release
+
+- Scoped duplicate-name diagnostics to comparisons that require the ambiguous identity. Passing duplicates in unrelated tests now allow ordinary attribution to complete.
+- Added `npm run test:compat` for pinned upstream projects and [measurements](docs/compatibility.md) covering seeded regressions, existing failures, timings, disk usage and cleanup on Node 22 and 24.
+
 ## 1.9.0 · Private release
 
 - Added `wasitme init` with a terminal wizard, `--dry-run` previews, JSON output and exclusive creation of Git-root defaults.

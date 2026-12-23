@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.9.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.10.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -35,6 +35,8 @@
 | Which commit introduced the regression? | `wasitme --bisect` | [Last passing and first failing commits per test](#find-the-first-failing-commit) |
 | Does my new test catch the bug I just fixed locally? | `wasitme --verify-fix --base HEAD` | [An assertion that fails on `HEAD` and passes locally](#verify-a-fix) |
 | What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
+
+See [compatibility measurements](docs/compatibility.md) for the 792 selected tests from Vue Core, Pinia, Zod, Redux and Playwright examples, including baseline timings and reproduction steps.
 
 ## Quick Start
 
@@ -122,7 +124,7 @@ WasItMe is distributed privately. To run directly from source, use `node /path/t
 Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
 
 ```bash
-npm install --global --offline ./wasitme-1.9.0.tgz
+npm install --global --offline ./wasitme-1.10.0.tgz
 wasitme --version
 ```
 
@@ -368,7 +370,7 @@ Progress goes to stderr. Use `--github` inside an Actions step for the summary, 
 - `--quiet` suppresses progress and shortens the terminal report. `--verbose` expands it with attempt timings and distinct errors. Choose one. `--no-color` disables terminal colors. Redirected reports are plain text.
 - JSON records total `durationMs` and, when a comparison runs, `baseRef` and `baseMode`. Each failure includes a `reproduce` argument array. When available, `line`, `column`, `locationKind` and `failureLine` identify source positions. `fileChange` describes the file, `previousFile` records a rename, and `changedLines` lists only the reported positions touched by the diff.
 - JSON includes `stages` with the elapsed time of each runner invocation. Each failure lists its observations in `runs.current` and `runs.base`, including status, normalized error and assertion duration in milliseconds when available. For inconclusive results, check `reasonCode` and `reason`. The top-level `problems` array contains diagnostics.
-- Suite errors affect the corresponding file. Duplicate names affect only the ambiguous tests. WasItMe continues comparing other failures and exits with code 2. Global errors stop the comparison.
+- Suite errors affect the corresponding file. Duplicate names trigger exit 2 only when a comparison needs that identity, including passing cases in fix verification. Other unique failures remain comparable. Global errors stop the comparison.
 - `--timeout` limits each runner invocation separately, including retries and baseline checks. Use whole seconds from 1 to 2147483. By default there is no WasItMe time limit. A timeout, SIGINT or SIGTERM during a test run stops the runner process group and triggers worktree cleanup.
 
 Failure attribution defaults to `--fail-on any`. To gate on specific verdicts, use a comma-separated list of the same names as `--only`. The policy evaluates all failures, including hidden ones. With `--fail-on branch-only`, an existing failure, retry pass or missing baseline test can coexist with exit 0.
