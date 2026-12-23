@@ -20,6 +20,7 @@ import { parseVerdicts, render } from "./report.js";
 const help =
   "WasItMe · Check Vitest, Jest or Playwright Test failures against Git\n\n" +
   "  wasitme [options] [-- vitest run | jest | playwright test | npm test | pnpm test | yarn test]\n" +
+  "  wasitme mcp         Serve five MCP tools over stdio in the current project\n" +
   "  wasitme init [--yes] [--dry-run] [--runner name] [--json]  Create project defaults\n" +
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
@@ -221,6 +222,11 @@ export function actionInputError(error) {
 }
 
 export async function main(argv, publish) {
+  if (argv[0] === "mcp") {
+    if (argv.length !== 1) throw new Error("Usage: wasitme mcp");
+    const { serve } = await import("./mcp.js");
+    return serve();
+  }
   if (argv[0] === "init") return init(argv.slice(1));
   if (argv[0] === "history") return history(argv.slice(1));
   if (argv[0] === "cache" && argv.length === 2 && ["status", "clear"].includes(argv[1])) {

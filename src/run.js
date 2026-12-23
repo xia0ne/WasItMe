@@ -201,6 +201,10 @@ async function waitForRunner(child, timeoutSeconds) {
   }
 
   const timeout = timeoutSeconds && setTimeout(stop, timeoutSeconds * 1000);
+  // MCP disconnects its fork on cancellation. IPC events wait for synchronous
+  // checkout work to finish, so cleanup can still run in withCheckout.
+  const disconnect = () => stop("disconnect");
+  if (process.connected) process.on("disconnect", disconnect);
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
@@ -219,12 +223,14 @@ async function waitForRunner(child, timeoutSeconds) {
   } finally {
     clearTimeout(timeout);
     clearTimeout(forceTimer);
+    process.off("disconnect", disconnect);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }
 }
 
 export async function run(command, cwd, output, files = [], timeoutSeconds, runner, changedBase, workers) {
+  if (process.connected === false) throw runnerError("interrupted", "Caller disconnected");
   runner ??= selectRunner(command, undefined, cwd);
   const [program, ...args] = invocation(runner, command, files, output, changedBase, cwd);
   if (workers) args.push((runner === playwright ? "--workers=" : "--maxWorkers=") + workers);

@@ -25,6 +25,15 @@ function install() {
     assert.ok(existsSync(join(installed, file)), "Missing from installed package: " + file);
   }
   assert.equal(execFileSync(cli, ["--version"], { cwd: temp, encoding: "utf8" }).trim(), pkg.version);
+  const input = [
+    { id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "smoke", version: "1" } } },
+    { method: "notifications/initialized" },
+    { id: 1, method: "tools/list" },
+  ].map(message => JSON.stringify({ jsonrpc: "2.0", ...message })).join("\n") + "\n";
+  const messages = execFileSync(cli, ["mcp"], { cwd: temp, input, encoding: "utf8" });
+  const [init, list] = messages.trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(init.result.serverInfo.version, pkg.version);
+  assert.equal(list.result.tools.length, 5);
   const schema = JSON.parse(readFileSync(join(installed, "docs/report.schema.json")));
   return new Ajv().compile(schema);
 }
