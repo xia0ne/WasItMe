@@ -1,6 +1,6 @@
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, emptyReport } from "./analyze.js";
 import { manageCache } from "./cache.js";
@@ -30,6 +30,7 @@ const help =
   "  --apply-tests-to-base  Run current failing test files against baseline code\n" +
   "  --verify-fix        Verify every current test against the Git baseline\n" +
   "  --retries <n>      Retry selected files 1–5 times (default: 1)\n" +
+  "  --retry-workers <auto|n>  Limit workers on retries, baseline and bisect runs\n" +
   "  --base-retries <n> Repeat baseline checks 0–5 times (default: 0)\n" +
   "  --timeout <sec>    Limit each test run in seconds (default: unlimited)\n" +
   "  --only <verdicts>  Filter output by comma-separated verdicts: branch-only,\n" +
@@ -84,6 +85,7 @@ function parseOptions(args, program, inspecting) {
       "verify-fix": { type: "boolean" },
       "no-config": { type: "boolean" },
       retries: { type: "string" },
+      "retry-workers": { type: "string" },
       "base-retries": { type: "string" },
       timeout: { type: "string" },
       only: { type: "string" },
@@ -140,6 +142,11 @@ function parseOptions(args, program, inspecting) {
   const policy = values["fail-on"] ?? "any";
   const failOn = policy === "any" ? ["any"] : parseVerdicts(policy, "--fail-on");
   if (!/^[1-5]$/.test(values.retries)) throw new Error("--retries must be 1–5.");
+  const workers = values["retry-workers"];
+  if (workers !== undefined && workers !== "auto" &&
+      (!/^[1-9]\d*$/.test(workers) || !Number.isSafeInteger(Number(workers)))) {
+    throw new Error("--retry-workers requires auto or a positive integer.");
+  }
   if (!/^[0-5]$/.test(values["base-retries"])) throw new Error("--base-retries must be 0–5.");
   // Node's timers accept at most 2^31 - 1 milliseconds.
   if (
@@ -242,6 +249,7 @@ export async function main(argv, publish) {
         timings: values.timings,
         cacheDir: values.cache ? tmpdir() : undefined,
         retries: Number(values.retries),
+        retryWorkers: values["retry-workers"] === "auto" ? availableParallelism() : Number(values["retry-workers"] ?? 0),
         baseRetries: Number(values["base-retries"]),
         timeout: values.timeout && Number(values.timeout),
       },

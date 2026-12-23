@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { applyTestFile, baselineInfo, hasTestFile, testChanges, withCheckout } from "./git.js";
-import { reproduce, run, selectRunner, validateChangedCommand } from "./run.js";
+import { reproduce, run, selectRunner, validateChangedCommand, validateWorkerOptions } from "./run.js";
 import { changedScope } from "./changed.js";
 import { selectWorkspace } from "./workspace.js";
 import { testLookup } from "./results.js";
@@ -191,13 +191,16 @@ export async function analyze(command, options, tmp, log) {
 
   async function collect(dir, stage, targets = [], historical = false) {
     const start = performance.now();
+    const selectedFiles = files(targets);
+    const workers = options.retryWorkers && selectedFiles.length
+      ? Math.min(options.retryWorkers, selectedFiles.length) : undefined;
     const previous = operation;
     operation = stage;
     try {
       const output = join(tmp, stage + ".json");
       // Retries and historical checkouts use the concrete files from the initial run.
       const changedBase = stage === "initial" && report.changed?.mode === "related" ? report.base : undefined;
-      const result = await run(command, dir, output, files(targets), options.timeout, runner, changedBase);
+      const result = await run(command, dir, output, selectedFiles, options.timeout, runner, changedBase, workers);
       if (!historical) {
         for (const problem of result.diagnostics) {
           report.diagnostics.push({ ...problem, stage });
@@ -206,7 +209,7 @@ export async function analyze(command, options, tmp, log) {
       operation = previous;
       return result;
     } finally {
-      report.stages.push({ stage, durationMs: Math.round(performance.now() - start) });
+      report.stages.push({ stage, durationMs: Math.round(performance.now() - start), workers });
     }
   }
 
@@ -217,6 +220,7 @@ export async function analyze(command, options, tmp, log) {
     operation = "initial";
     runner = selectRunner(command, options.runner, cwd);
     report.runner = runner.id;
+    if (options.retryWorkers) validateWorkerOptions(runner, command, cwd);
     if (options.changed) {
       validateChangedCommand(runner, command);
       resolveBase();
@@ -283,7 +287,7 @@ export async function analyze(command, options, tmp, log) {
     }, cwd, { measure, cacheDir: options.cacheDir });
     if (options.bisect) {
       operation = "bisect";
-      await bisect(report, { tmp, cwd, collect, measure, log, baseRetries });
+      await bisect(report, { tmp, cwd, collect, measure, log, baseRetries, cacheDir: options.cacheDir });
     }
   } catch (error) {
     const gitOperation = ["workspace", "base-resolution", "changed", "checkout", "bisect"].includes(operation);

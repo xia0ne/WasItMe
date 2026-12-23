@@ -51,6 +51,7 @@ function checkWorkspace(manager, runner, verify, validate) {
     const bisect = !verify && manager === "pnpm";
     const args = ["--workspace=@shop/web", bisect ? "--base=HEAD^" : "--base=HEAD", "--timings", "--cache", "--record"];
     if (manager === "pnpm") args.push("--changed");
+    if (runner !== "jest") args.push("--retry-workers=auto");
     if (bisect) {
       repo.git("commit", "--no-gpg-sign", "-qam", "Break cart totals");
       args.push("--bisect");
@@ -60,6 +61,7 @@ function checkWorkspace(manager, runner, verify, validate) {
     const report = compare(repo, args, validate, verify ? 0 : 1);
     assert.equal(report.runner, runner);
     assert.equal(report.workspace.path, "packages/web");
+    if (runner !== "jest") assert.equal(report.stages.find(item => item.stage === "retry-1").workers, 1);
     const [test] = report.verification ?? report.failures;
     assert.equal(test.verdict, verify ? "verified-fix" : "branch-only");
     const history = JSON.parse(execFileSync(cli, ["history", "--json"], { cwd: repo.web }));

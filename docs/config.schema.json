@@ -19,6 +19,10 @@
       "type": "integer", "minimum": 1, "maximum": 5, "default": 1,
       "description": "Retry count for the current working tree."
     },
+    "retryWorkers": {
+      "oneOf": [{ "const": "auto" }, { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }],
+      "description": "Follow-up worker limit, capped by the number of files in each run."
+    },
     "baseRetries": {
       "type": "integer", "minimum": 0, "maximum": 5, "default": 0,
       "description": "Additional runs on the baseline."

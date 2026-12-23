@@ -44,6 +44,39 @@ test("a green npm test run does not need a valid base", (t) => {
   assert.equal(report.diagnosis, undefined);
 });
 
+test("retry worker limits shrink as files pass and leave initial commands and reruns alone", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("math.test.js", green.replace("expect(4)", "expect(5)"));
+  repo.write("cold.test.js", `import { test } from 'vitest';
+    import { existsSync, writeFileSync } from 'node:fs';
+    test('cold', () => {
+      if (existsSync('ready')) return;
+      writeFileSync('ready', 'yes');
+      throw Error('retry');
+    });`);
+  repo.write("wasitme.config.json", JSON.stringify({ retryWorkers: 1, retries: 2 }));
+  const result = run(repo, "--retry-workers=3", "--", "npm", "test");
+  assert.equal(result.status, 1, result.stdout);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.stages.map(s => s.workers), [undefined, 2, 1, 1]);
+  assert.equal(report.summary.retryPassed, 1);
+  assert.equal(report.summary.branchOnly, 1);
+  for (const failure of report.failures) assert.doesNotMatch(failure.reproduce.join(" "), /maxWorkers/);
+});
+
+test("invalid retry limits and conflicting runner flags fail before launching tests", (t) => {
+  const repo = fixture(green);
+  t.after(repo.cleanup);
+  repo.write("package.json", JSON.stringify({ scripts: { test: "jest --runInBand" } }));
+  for (const args of [["0"], ["2.5"], ["auto", "--", "npm", "test"],
+    ["3", "--", "playwright", "test", "-j2"], ["1", "--", "vitest", "run", "--maxWorkers=2"]]) {
+    const report = JSON.parse(run(repo, "--retry-workers", ...args).stdout);
+    assert.equal(report.diagnostics[0].code, "usage");
+    assert.deepEqual(report.stages, []);
+  }
+});
+
 function repaired(t) {
   const repo = fixture(green);
   t.after(repo.cleanup);

@@ -18,6 +18,8 @@ inputs:
     description: Test command as a JSON array of strings, for example ["npm", "test"]
   retries:
     description: Current test retries from 1 to 5
+  retry-workers:
+    description: Worker limit for retries, baseline and bisect runs (auto or a positive integer)
   base-retries:
     description: Extra baseline runs from 0 to 5
   timeout:

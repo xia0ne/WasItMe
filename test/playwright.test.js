@@ -54,7 +54,8 @@ test("Playwright keeps projects separate, isolates output and replays one nested
   mkdirSync(join(repo.cwd, "test-results"));
   repo.write("test-results/keep", "original");
   const before = repo.git("status", "--porcelain");
-  const report = run(repo, 1, "--changed", "--base=HEAD", "--", "playwright", "test", "cart", "-g", "tax");
+  const report = run(repo, 1, "--changed", "--base=HEAD", "--retry-workers=auto", "--", "playwright", "test", "cart", "-g", "tax");
+  assert.deepEqual(report.stages.map(stage => stage.workers), [undefined, 1, 1]);
   assert.equal(report.runner, "playwright");
   assert.equal(report.total, 4);
   assert.equal(report.changed.mode, "related");

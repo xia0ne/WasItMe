@@ -10,7 +10,7 @@ function input(name) {
 function argumentsFromInputs() {
   const args = ["--github"];
   for (const name of ["base", "runner", "workspace", "retries", "base-retries", "timeout", "fail-on",
-    "html", "previous", "save-json"]) {
+    "html", "previous", "save-json", "retry-workers"]) {
     const value = input(name);
     if (value) args.push("--" + name + "=" + value);
   }

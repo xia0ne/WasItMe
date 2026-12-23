@@ -99,6 +99,7 @@
         "required": ["stage", "durationMs"],
         "properties": {
           "stage": { "type": "string" },
+          "workers": { "type": "integer", "minimum": 1, "description": "Requested worker limit for this follow-up run." },
           "durationMs": { "$ref": "#/$defs/count" }
         }
       }

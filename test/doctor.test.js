@@ -47,10 +47,12 @@ test("project JSON Schema and CLI validation accept the same boundaries", (t) =>
   t.after(repo.cleanup);
   const validate = new Ajv().compile(configSchema);
   const valid = [
+    { retryWorkers: 1 }, { retryWorkers: "auto" },
     {}, { $schema: "./config.schema.json", runner: "vitest", retries: 1, baseRetries: 0, timeout: 1 },
     { runner: "jest", retries: 5, baseRetries: 5, timeout: 2147483, failOn: "branch-only, unknown" },
   ];
   const invalid = [
+    { retryWorkers: "2" }, { retryWorkers: 0 }, { retryWorkers: 1.5 },
     { runner: "mocha" }, { base: " " }, { retries: 0 }, { baseRetries: 6 }, { timeout: 2147484 },
     { timeout: 1.5 }, { failOn: "any,unknown" }, { failOn: "" }, { unknown: true }, { $schema: 1 },
   ];

@@ -86,6 +86,24 @@ export function validateChangedCommand(runner, command) {
   }
 }
 
+export function validateWorkerOptions(runner, command, cwd) {
+  const args = runnerArgs(runner, command);
+  if (command.length && command[0] !== runner.id) {
+    const manifest = join(cwd, "package.json");
+    if (existsSync(manifest)) {
+      const script = JSON.parse(readFileSync(manifest, "utf8")).scripts?.test;
+      if (typeof script === "string") args.push(...script.split(/\s+/));
+    }
+  }
+  const flags = {
+    vitest: /^--(?:max-?workers|(?:no-?)?file-?parallelism)(?:=|$)/i,
+    jest: /^(?:--(?:run-?in-?band|max-?workers)(?:=|$)|-i$|-w(?:=|\d|$))/i,
+    playwright: /^(?:--workers(?:=|$)|-j(?:=|\d|$))/,
+  };
+  const conflict = args.find(arg => flags[runner.id].test(arg));
+  if (conflict) throw runnerError("usage", "--retry-workers conflicts with " + conflict + ".");
+}
+
 function invocation(runner, command, files, output, changedBase, cwd) {
   const [program = runner.id] = command;
   const args = runnerArgs(runner, command);
@@ -178,9 +196,10 @@ async function waitForRunner(child, timeoutSeconds) {
   }
 }
 
-export async function run(command, cwd, output, files = [], timeoutSeconds, runner, changedBase) {
+export async function run(command, cwd, output, files = [], timeoutSeconds, runner, changedBase, workers) {
   runner ??= selectRunner(command, undefined, cwd);
   const [program, ...args] = invocation(runner, command, files, output, changedBase, cwd);
+  if (workers) args.push((runner === playwright ? "--workers=" : "--maxWorkers=") + workers);
   const direct = program === runner.id;
   if (direct) args.unshift(findRunner(cwd, runner));
   const env = {

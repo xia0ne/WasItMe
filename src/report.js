@@ -235,8 +235,9 @@ function headingLines(report, markdown, { quiet, verbose, timings }) {
   }
   if ((timings || (verbose && !markdown)) && report.stages?.length) {
     lines.push("", markdown ? "**Stage timings**" : "Stage timings");
-    for (const { stage, durationMs } of report.stages) {
-      lines.push((markdown ? "- " : "  ") + format(stage) + "  " + elapsed(durationMs));
+    for (const { stage, durationMs, workers } of report.stages) {
+      const limit = workers ? " · worker limit " + workers : "";
+      lines.push((markdown ? "- " : "  ") + format(stage) + "  " + elapsed(durationMs) + limit);
     }
   }
   if (!failed && !report.verification && !problems.length && (!report.changed || total) && (!quiet || markdown)) {
