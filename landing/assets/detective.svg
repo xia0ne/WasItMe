@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 510" fill="none" stroke="#1c1c20" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+  <title>WasItMe detective cat investigating a test failure</title>
+  <defs>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <circle cx="2" cy="2" r="1.1" fill="#1c1c20" stroke="none"/>
+    </pattern>
+    <pattern id="plaid" width="44" height="44" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M10 0v44M0 10h44" stroke="#bd6619" stroke-width="10" opacity=".32"/>
+      <path d="M31 0v44M0 31h44" stroke="#9d5315" stroke-width="2" opacity=".5"/>
+    </pattern>
+    <path id="cap" d="M251 140Q255 49 354 47Q450 45 473 146Q352 108 251 140Z"/>
+    <path id="shine" d="M0-16Q1-1 13 0Q1 1 0 16Q-1 1-13 0Q-1-1 0-16Z"/>
+  </defs>
+  <g stroke="none">
+    <circle cx="339" cy="264" r="213" fill="#ffe699"/>
+    <path d="M145 350Q188 450 354 450Q529 446 549 293L437 258Z" fill="url(#dots)" opacity=".28"/>
+    <ellipse cx="337" cy="458" rx="268" ry="14" fill="#252016" opacity=".12"/>
+  </g>
+  <!-- An elusive bug and its flight path -->
+  <path d="M28 277C24 175 166 179 131 227S55 180 116 140" stroke-width="3.5" stroke-dasharray="6 10"/>
+  <g transform="translate(134 108) rotate(24)">
+    <path d="M-19-12l-13-6v-11M-23 1h-13M-19 15l-13 7v11M19-12l13-6v-11M23 1h13M19 15l13 7v11M-8-28l-7-10M8-28l7-10" stroke-width="5"/>
+    <circle cy="-17" r="14" fill="#1c1c20"/>
+    <path d="M-22-11Q0-22 22-11C32 44-32 44-22-11Z" fill="#ff705c" stroke-width="5"/>
+    <path d="M0-14v40" stroke-width="4"/>
+    <path d="M-13-5v7" stroke-width="4" stroke="#ffe3c2"/>
+  </g>
+  <g fill="#ffc53a" stroke-width="3.5">
+    <use href="#shine" transform="translate(64 153) scale(1.1)"/>
+    <use href="#shine" transform="translate(558 181) scale(1.18)"/>
+    <use href="#shine" transform="translate(578 148) scale(.6)"/>
+    <use href="#shine" transform="translate(233 53) scale(.72)"/>
+  </g>
+  <path d="M536 92l15-14m-5 33 23-4m-53-26 4-20" stroke-width="5"/>
+  <!-- Tail, shoulders and collar -->
+  <path d="M466 431C617 473 512 323 574 273Q597 254 604 279Q608 290 593 307C561 352 647 466 498 451Z" fill="#1c1c20"/>
+  <path d="M584 282q-16 15-17 42" stroke="#505059" stroke-width="5"/>
+  <path d="M246 442Q225 310 347 282Q470 256 516 443Z" fill="#1c1c20"/>
+  <path d="M268 333Q350 373 441 316L436 347Q373 392 273 355Z" fill="#ffbd36"/>
+  <circle cx="345" cy="374" r="17" fill="#ffda65" stroke-width="5"/>
+  <path d="M342 366l-4 4" stroke-width="4" stroke="#fffbea"/>
+  <!-- Face and ears -->
+  <g transform="rotate(-7 354 213)">
+    <path d="M222 212L211 93Q209 70 228 81L297 131Q352 115 419 135L490 86Q509 74 505 100L491 207C529 296 440 344 350 344S177 297 222 212Z" fill="#1c1c20"/>
+    <path d="M231 111l44 34-38 31zm251 3-38 32 31 27z" fill="#ff9e80" stroke="none"/>
+    <path d="M228 259l-47-17m51 37-53 5m301-27 45-16m-44 37 43 6" stroke-width="5"/>
+    <ellipse cx="281" cy="237" rx="29" ry="36" fill="#fff9e9" stroke="none"/>
+    <ellipse cx="274" cy="242" rx="15" ry="24" fill="#1c1c20"/>
+    <circle cx="281" cy="232" r="5" fill="white" stroke="none"/>
+    <path d="M311 271Q310 264 326 264T342 271L326 282Z" fill="#ffa288" stroke="none"/>
+    <path d="M326 283q-4 19-22 10m22-10q5 18 22 10" stroke="#fff9e9" stroke-width="5"/>
+    <path d="M253 281l-5 6m17-6-5 6m17-6-5 6" stroke="#ff9e80" stroke-width="4"/>
+    <!-- Checked cap -->
+    <ellipse cx="353" cy="46" rx="16" ry="10" fill="#1c1c20"/>
+    <use href="#cap" fill="#ffbd32"/>
+    <use href="#cap" fill="url(#plaid)"/>
+    <path d="M351 50Q307 73 308 128M357 51Q401 76 407 129" stroke-width="4"/>
+    <path d="M250 131Q350 112 473 144Q493 148 476 162Q419 146 348 166Q262 185 202 157Q188 147 209 141Z" fill="#ffbf38"/>
+    <path d="M227 160Q277 159 315 150T417 142Q324 183 227 160" fill="#d98622" stroke-width="4"/>
+    <path d="M224 147l47-10" stroke-width="4" stroke="#ffe699"/>
+  </g>
+  <!-- Oversized magnifying glass -->
+  <path d="M466 277l62 126" stroke-width="39"/>
+  <path d="M466 277l62 126" stroke="#ffbb31" stroke-width="25"/>
+  <path d="M478 333l24-12m-19 23 24-12" stroke-width="5"/>
+  <g transform="translate(33 -13)">
+  <circle cx="403" cy="225" r="88" fill="#ffc33d" stroke-width="8"/>
+  <circle cx="403" cy="225" r="74" fill="#344649"/>
+  <circle cx="403" cy="225" r="56" fill="#fff9e9" stroke="none"/>
+  <ellipse cx="391" cy="232" rx="30" ry="42" fill="#1c1c20"/>
+  <circle cx="405" cy="213" r="10" fill="white" stroke="none"/>
+  <path d="M434 170q20 11 27 36m3 15v5" stroke="white" stroke-width="7"/>
+  <path d="M331 190q8-18 26-30" stroke="#fff2a1" stroke-width="5"/>
+  </g>
+  <path d="M430 403C435 357 485 333 508 352Q532 378 512 398Q494 438 456 429Z" fill="#1c1c20"/>
+  <path d="M471 368q16-17 31-9m-15 19q15-12 25-4m-10 19q6-5 10-3" stroke="#59595e" stroke-width="4"/>
+  <!-- Laptop -->
+  <path d="M102 426h407q12 0 4 15-7 12-27 12H138Z" fill="#fff8e6"/>
+  <path d="M378 438h42" stroke-width="5"/>
+  <g transform="translate(-15 36) scale(1 .92)">
+  <path d="M72 302Q68 286 85 286H300Q316 286 321 302L365 453H130Q113 453 109 436Z" fill="#e5dacc"/>
+  <path d="M61 301Q57 286 74 286H287Q302 286 307 301L352 453H119Q106 453 101 437Z" fill="#fffaf0"/>
+  <path d="M79 301h193L96 325Z" fill="white" stroke="none"/>
+  <path d="M109 439L315 346 346 449H115Z" fill="url(#dots)" opacity=".24" stroke="none"/>
+  <g transform="translate(201 369) skewX(16)">
+    <rect x="-40" y="-31" width="80" height="62" rx="11" fill="#1c1c20"/>
+    <path d="M-22-14l14 14-14 14m23 0h21" stroke="#ffcb45" stroke-width="7"/>
+  </g>
+  </g>
+  <path d="M51 454h543m-570 0h10m574 0h10" stroke-width="5"/>
+</svg>

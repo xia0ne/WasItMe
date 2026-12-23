@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffdf6">
+  <meta name="description" content="Compare failing tests with a Git baseline. Explore a WasItMe demo for Vitest, Jest and Playwright Test.">
+  <title>WasItMe — Did I break this test?</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="page.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="43" height="40">WasItMe</a>
+      <nav>
+        <a href="#demo" data-zh="交互演示">Demo</a>
+        <a href="#how" data-zh="工作原理">How it works</a>
+        <a href="#faq" data-zh="常见问题">FAQ</a>
+      </nav>
+      <div class="actions">
+        <a id="language" href="?lang=zh"><svg aria-hidden="true"><use href="#globe"/></svg><span data-zh="English">中文</span></a>
+        <a class="button dark" href="#start"><span data-zh="快速开始">Get started</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="wrap hero">
+      <div class="intro">
+        <h1><span data-zh="测试挂了，">Did I break</span><br><span class="marked" data-zh="是我改坏的？">this test?</span></h1>
+        <p data-zh="WasItMe 会重跑失败的测试，并与 Git 基线对照，帮你找出这次改动引入的回归。">WasItMe is a CLI that reruns failing tests against a Git baseline to show you which failures are new.</p>
+        <div class="cta">
+          <a class="button primary" href="#demo" id="try">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span data-zh="体验演示">Try the demo</span>
+          </a>
+          <button class="command" type="button"><code>wasitme --base HEAD</code></button>
+        </div>
+        <div class="runners">
+          <span data-zh="支持">Works with</span>
+          <b><img alt="" src="assets/vitest.svg" width="30" height="22">Vitest</b>
+          <b><img alt="" src="assets/jest.png" width="23" height="23">Jest</b>
+          <b><img alt="" src="assets/playwright.svg" width="28" height="28">Playwright</b>
+        </div>
+      </div>
+      <img class="art" src="assets/detective.svg" alt="" width="640" height="510">
+    </section>
+
+    <section id="demo" class="wrap console" aria-labelledby="demo-heading">
+      <div class="console-bar">
+        <div class="lights" aria-hidden="true"></div>
+        <h2 id="demo-heading"><svg aria-hidden="true"><use href="#terminal"/></svg> wasitme <span>—</span> demo</h2>
+        <button type="button" id="replay"><svg aria-hidden="true"><use href="#refresh"/></svg><span data-zh="重播">Replay</span></button>
+      </div>
+      <div class="console-body">
+        <div class="output">
+          <code class="invocation">wasitme --base HEAD -i</code>
+          <p class="progress" role="status"></p>
+          <div class="results">
+            <button type="button" class="case regression" aria-pressed="true"><b>branch-only</b>cart total</button>
+            <button type="button" class="case existing" aria-pressed="false"><b>also-on-base</b>legacy tax rule</button>
+            <button type="button" class="case retry" aria-pressed="false"><b>retry-passed</b>cold cache</button>
+            <button type="button" class="case unknown" aria-pressed="false"><b>unknown</b>new discount</button>
+          </div>
+        </div>
+        <div class="evidence" aria-live="polite" aria-atomic="true">
+          <article>
+            <code>math.test.js:5</code>
+            <h3>cart total</h3>
+            <dl><dt>Current</dt><dd>failed → failed</dd><dt>HEAD</dt><dd class="pass">passed</dd></dl>
+            <p data-zh="预期总价是 12，当前代码却算出了 7。这个测试在 HEAD 上通过，先查这次改动。">The cart returned 7 instead of 12. The same test passed on HEAD. Start with your changes here.</p>
+          </article>
+          <article hidden>
+            <code>math.test.js:6</code>
+            <h3>legacy tax rule</h3>
+            <dl><dt>Current</dt><dd>failed → failed</dd><dt>HEAD</dt><dd>failed</dd></dl>
+            <p data-zh="当前代码与 HEAD 上的税率断言都失败了，这个问题在本次改动前就存在。">The tax assertion failed on HEAD too. This failure was already present before your edits.</p>
+          </article>
+          <article hidden>
+            <code>math.test.js:7</code>
+            <h3>cold cache</h3>
+            <dl><dt>Current</dt><dd>failed → <span class="pass">passed</span></dd><dt>HEAD</dt><dd class="muted">skipped</dd></dl>
+            <p data-zh="重试时缓存已有数据，测试通过了。可以从缓存初始化和用例间共享的状态查起。">The retry passed with a warm cache. Check the cache setup and any state shared between tests.</p>
+          </article>
+          <article hidden>
+            <code>math.test.js:12</code>
+            <h3>new discount</h3>
+            <dl><dt>Current</dt><dd>failed → failed</dd><dt>HEAD</dt><dd class="muted">missing</dd></dl>
+            <p data-zh="HEAD 上缺少这条新增的折扣测试。加上 --apply-tests-to-base，用旧代码跑一次新测试。">HEAD has no matching discount test. Try --apply-tests-to-base to run the new test against the old code.</p>
+          </article>
+        </div>
+      </div>
+      <div class="console-foot"><span data-zh="选中用例，查看每次运行结果">Select a test to inspect its runs</span><span data-zh="Vitest 示例">Vitest sample</span></div>
+    </section>
+
+    <section class="wrap block" id="how">
+      <h2 data-zh="WasItMe 如何判断？">How it works</h2>
+      <div class="steps">
+        <div>
+          <svg aria-hidden="true"><use href="#refresh"/></svg>
+          <h3 data-zh="重试失败的测试">Retry failures</h3>
+          <p data-zh="只重跑包含失败用例的文件。重试通过的用例会单独标记，方便排查不稳定的测试。">WasItMe reruns files with failures. A case that passes on retry gets its own verdict so you can investigate intermittent failures.</p>
+        </div>
+        <div>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v11m12-5V8a3 3 0 0 0-3-3h-3m0 0 3-3m-3 3 3 3"/></svg>
+          <h3 data-zh="对照 Git 基线">Compare with Git</h3>
+          <p data-zh="WasItMe 会在临时目录检出基线，复查仍然失败的用例。可以选 HEAD、分叉点或指定提交，本地修改留在原处。">A temporary checkout runs the persistent failures against HEAD, the branch point or a commit you choose. Local edits stay in place.</p>
+        </div>
+        <div>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6M7 10l2 2 4-4"/></svg>
+          <h3 data-zh="锁定新增失败">Focus on regressions</h3>
+          <p data-zh="先查只在当前分支失败的用例。可以继续二分定位首次失败的提交，修复后再验证新测试能否复现旧问题。">Inspect branch-only failures first. Bisect the commit history to find where a regression started, then verify the fix against the old code.</p>
+        </div>
+      </div>
+    </section>
+    <section class="stripe" id="start">
+      <div class="wrap block split">
+        <div>
+          <h2 data-zh="快速开始">Get started</h2>
+          <p data-zh="WasItMe v1.9.0 目前采用私有分发。请准备好安装包，以及 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">WasItMe v1.9.0 is distributed privately. You'll need the private tarball, macOS or Linux, Git and Node.js 22.12 or later.</p>
+        </div>
+        <div class="setup">
+          <h3 data-zh="在安装包所在目录运行">Install from the tarball directory</h3>
+          <button class="command" type="button"><code>npm install -g --offline ./wasitme-1.9.0.tgz</code></button>
+          <h3 data-zh="进入已安装测试依赖的项目，检查本地改动">Check local edits in your project directory</h3>
+          <button class="command" type="button"><code>wasitme doctor --base HEAD</code></button>
+          <button class="command" type="button"><code>wasitme --base HEAD -i</code></button>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block split" id="faq">
+      <h2 data-zh="常见问题">FAQ</h2>
+      <div>
+        <details>
+          <summary data-zh="可以和 Codex、Claude Code 一起用吗？">Can I use it with Codex or Claude Code?</summary>
+          <p data-zh="让编程助手读取 JSON 报告，优先检查 branch-only，遇到 unknown 时说明还缺哪些证据。即使退出码非零，也要读取报告。">Have your agent read the JSON report even on a nonzero exit. Start with branch-only cases and ask the agent to explain any missing evidence for unknown results.</p>
+          <button class="command" type="button"><code>wasitme --base HEAD --quiet --json</code></button>
+        </details>
+        <details>
+          <summary data-zh="如何选择基线？">Which baseline should I use?</summary>
+          <p data-zh="检查未提交的修改时用 --base HEAD。检查整个分支时，省略 --base 和项目中的 base 配置，工具会自动寻找与默认分支的分叉点。">Use --base HEAD for uncommitted edits. To compare the whole branch, omit --base and leave base unset in your project config. WasItMe finds the merge base with the default branch.</p>
+        </details>
+        <details>
+          <summary data-zh="支持 Monorepo 吗？">Does it work in a monorepo?</summary>
+          <p data-zh="支持 npm 和 pnpm 工作区。在包目录中运行，或从根目录指定一个包。两边的依赖声明和锁文件需要一致。">In npm and pnpm workspaces, run from a package directory or select one package from the root. Dependency declarations and lockfiles must match across revisions.</p>
+          <button class="command" type="button"><code>wasitme --workspace @shop/web --base HEAD</code></button>
+        </details>
+        <details>
+          <summary data-zh="这个演示会访问我的仓库吗？">Does this demo access my repository?</summary>
+          <p data-zh="演示在浏览器中展示预先录制的购物车测试结果。检查自己的仓库时，在本地运行 CLI，测试会使用项目已有的环境与服务。">This page replays a saved set of cart test results in your browser. For your own repository, run the CLI locally. Tests use your project's environment and services.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="36" height="34">WasItMe</a>
+      <a href="#top"><span data-zh="回到顶部">Back to top</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </div>
+  </footer>
+  <div id="notice" role="status"></div>
+</body>
+</html>
