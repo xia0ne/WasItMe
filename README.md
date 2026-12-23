@@ -8,6 +8,7 @@
   <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12524E?style=flat-square" alt="MIT License" /></a>
 </div>
 
 **WasItMe** is a CLI for Vitest, Jest and Playwright Test. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.

@@ -8,6 +8,7 @@
   <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
   <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12524E?style=flat-square" alt="MIT 许可证" /></a>
 </div>
 
 **WasItMe** 是一款适用于 Vitest、Jest 和 Playwright Test 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。

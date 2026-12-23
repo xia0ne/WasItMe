@@ -20,8 +20,9 @@ function install() {
   ], { cwd: temp });
   const manifest = JSON.parse(readFileSync(join(installed, "package.json")));
   assert.equal(manifest.private, true);
+  assert.equal(manifest.license, "MIT");
   assert.deepEqual(manifest.dependencies ?? {}, {});
-  for (const file of ["action.yml", "bin/action.js", "skills/wasitme/SKILL.md", "README.md", "README_CN.md"]) {
+  for (const file of ["action.yml", "bin/action.js", "skills/wasitme/SKILL.md", "README.md", "README_CN.md", "LICENSE"]) {
     assert.ok(existsSync(join(installed, file)), "Missing from installed package: " + file);
   }
   assert.equal(execFileSync(cli, ["--version"], { cwd: temp, encoding: "utf8" }).trim(), pkg.version);
