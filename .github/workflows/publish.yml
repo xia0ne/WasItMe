@@ -1,0 +1,41 @@
+name: Publish to npm
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency: npm-${{ github.event.release.tag_name }}
+
+jobs:
+  test:
+    if: ${{ !github.event.release.prerelease }}
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Match the release tag to the stable package version
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import pkg from './package.json' with { type: 'json' };
+          assert.equal(pkg.name, 'wasitme');
+          assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+          assert.equal(process.env.GITHUB_REF_NAME, 'v' + pkg.version);
+          JS
+      - run: npm run pack:release
+      - name: Publish with npm trusted publishing
+        run: npm publish ./wasitme-*.tgz --ignore-scripts --access public

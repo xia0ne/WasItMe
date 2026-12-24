@@ -1,5 +1,5 @@
 name: Test
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Install and exercise the private tarball
+      - name: Check npx, global and project installs from the npm tarball
         run: npm run test:package
       - name: Prepare a cross-package regression
         id: fixture
