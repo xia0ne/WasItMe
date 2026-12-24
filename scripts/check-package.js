@@ -13,14 +13,31 @@ const installed = join(temp, "node_modules/wasitme");
 const cli = join(temp, "node_modules/.bin/wasitme");
 
 function install() {
-  const output = execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", temp]);
-  const [archive] = JSON.parse(output);
+  const options = { cwd: temp, encoding: "utf8" };
+  const archive = execFileSync(process.execPath, [join(import.meta.dirname, "pack-release.js")], options).trim();
+  const tarball = join(temp, archive);
+  const version = execFileSync("npx", [
+    "--offline", "--yes", "--cache", join(temp, "cache"), "--package=" + tarball, "wasitme", "--version",
+  ], options);
+  assert.equal(version.trim(), pkg.version);
+  const prefix = join(temp, "global");
   execFileSync("npm", [
-    "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", "--no-save", archive.filename,
+    "install", "--global", "--prefix", prefix, "--offline", "--no-audit", "--no-fund", "--ignore-scripts", tarball,
+  ], options);
+  assert.equal(execFileSync(join(prefix, "bin/wasitme"), ["--version"], options).trim(), pkg.version);
+  execFileSync("npm", [
+    "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", "--no-save", tarball,
   ], { cwd: temp });
   const manifest = JSON.parse(readFileSync(join(installed, "package.json")));
-  assert.equal(manifest.private, true);
+  assert.equal(manifest.name, "wasitme");
+  assert.ok(!manifest.private);
+  assert.equal(manifest.publishConfig.access, "public");
+  assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org/");
   assert.equal(manifest.license, "MIT");
+  for (const file of ["README.md", "README_CN.md"]) {
+    const readme = readFileSync(join(installed, file), "utf8");
+    assert.ok(readme.includes("https://cdn.jsdelivr.net/npm/wasitme@" + pkg.version + "/docs/hero.gif"));
+  }
   assert.deepEqual(manifest.dependencies ?? {}, {});
   for (const file of ["action.yml", "bin/action.js", "skills/wasitme/SKILL.md", "README.md", "README_CN.md", "LICENSE"]) {
     assert.ok(existsSync(join(installed, file)), "Missing from installed package: " + file);
@@ -31,7 +48,7 @@ function install() {
     { method: "notifications/initialized" },
     { id: 1, method: "tools/list" },
   ].map(message => JSON.stringify({ jsonrpc: "2.0", ...message })).join("\n") + "\n";
-  const messages = execFileSync(cli, ["mcp"], { cwd: temp, input, encoding: "utf8" });
+  const messages = execFileSync("npx", ["--offline", "wasitme", "mcp"], { ...options, input, timeout: 15000 });
   const [init, list] = messages.trim().split("\n").map(line => JSON.parse(line));
   assert.equal(init.result.serverInfo.version, pkg.version);
   assert.equal(list.result.tools.length, 5);

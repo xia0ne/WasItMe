@@ -1,19 +1,19 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.11.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.12.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
-  <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12524E?style=flat-square" alt="MIT License" /></a>
 </div>
 
 **WasItMe** is a CLI for Vitest, Jest and Playwright Test. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
 
-[Quick start](#quick-start) · [Private install](#install-a-private-build) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
+[Quick start](#quick-start) · [Installation](#installation) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
 
 <p align="center">
   <picture>
@@ -42,13 +42,34 @@ See [compatibility measurements](docs/compatibility.md) for the 792 selected tes
 
 ## Quick Start
 
-Requires Node.js 22.12+ and Git on macOS or Linux. Use the private CLI from a checkout or a local tarball.
-
-**Try the demo**
+Requires Node.js 22.12+ and Git on macOS or Linux. In a trusted Git project with Vitest, Jest or Playwright Test installed, check the setup and compare local edits with the latest commit.
 
 ```bash
-git clone https://github.com/xia0ne/WasItMe.git
-cd WasItMe
+npx wasitme doctor --base HEAD
+npx wasitme --base HEAD
+```
+
+Both commands infer the runner from the selected package. They check the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, both commands fall back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
+
+`doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
+
+### Installation
+
+Install globally for the `wasitme` commands below, or prefix each command with `npx`. To pin the CLI in a project, run `npm install -D --save-exact wasitme@1.12.0`.
+
+```bash
+npm install -g wasitme
+wasitme --version
+```
+
+For an offline installation, run `npm install -g --offline ./wasitme-1.12.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
+
+<details>
+<summary><strong>Run the demo from a WasItMe source checkout</strong></summary>
+
+The `npm run demo` and `npm run bench` examples use the development scripts in the source repository. From its root, run the following commands.
+
+```bash
 npm ci
 npm run demo
 ```
@@ -74,18 +95,9 @@ npm run demo -- --verify-fix      # Check the repaired cart against the old code
 npm run --silent demo -- --base-retries 2 --json  # Inspect three baseline runs
 ```
 
-**Use it in your project**
+Use `npm link` or `node /path/to/WasItMe/bin/wasitme.js` to try a checkout in another project. Run `npm test` and `npm run test:package` to verify the CLI and offline installs. Use `npm pack` for local documentation links or `npm run pack:release` for links to the versioned npm files.
 
-Run `npm link` in the WasItMe checkout. Then switch to a Git project with Vitest, Jest or Playwright Test installed. Compare local edits with the latest commit in two steps.
-
-```bash
-wasitme doctor --base HEAD
-wasitme --base HEAD
-```
-
-Both commands infer the runner from the selected package. They check the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, both commands fall back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
-
-`doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
+</details>
 
 <details>
 <summary><strong>Filter tests, adjust retries or use a package script</strong></summary>
@@ -118,19 +130,6 @@ wasitme --verify-fix --base HEAD --runner playwright -- npm test
 ```
 
 Use unique project names. Reports distinguish projects and nested suites, and reruns target the file, project and title. WasItMe manages retries, the JSON reporter and temporary output, disables snapshot updates and treats expected failures as skipped. A missing browser yields an incomplete comparison. UI mode, sharding, custom reporters and runner retry flags conflict with comparison. Use `runner: playwright` in the Action or `"runner": "playwright"` in the project config.
-
-### Install a private build
-
-WasItMe is distributed privately. To run directly from source, use `node /path/to/WasItMe/bin/wasitme.js` in the project you want to check.
-
-Run `npm pack` in the WasItMe checkout to create the tarball, or use the supplied file. From its directory, install and check the CLI version.
-
-```bash
-npm install --global --offline ./wasitme-1.11.0.tgz
-wasitme --version
-```
-
-To check a build before sharing it, run `npm ci`, `npm test` and `npm run test:package` in the source checkout. The last command packs and installs the CLI in a temporary directory, then runs single-package and cross-workspace comparisons with Vitest, Jest, Playwright Test, npm and pnpm.
 
 ### Diagnose a project
 
@@ -394,12 +393,14 @@ Use the same test scope for both runs. `--previous` requires a v1 test report wi
 
 ### Local GitHub Action
 
-For a pull request, check out the project into `app` with `fetch-depth: 0` and install its test dependencies. Check out WasItMe into `wasitme` alongside it. Add this step to an Ubuntu or macOS job. The local Action runs on Node 24 and needs only the checked-out files.
+For a pull request, check out the project into `app` with `fetch-depth: 0` and install its test dependencies. The steps below install the Action alongside `app` and run it on Node 24 on Ubuntu or macOS. With a source checkout in `wasitme`, skip the install step and use `uses: ./wasitme`.
 
 ```yaml
+- name: Install WasItMe
+  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.12.0
 - name: Compare cart tests
   id: regression
-  uses: ./wasitme
+  uses: ./wasitme-tools/node_modules/wasitme
   with:
     working-directory: app
     workspace: '@shop/web'
@@ -409,7 +410,7 @@ For a pull request, check out the project into `app` with `fetch-depth: 0` and i
     timings: 'true'
 ```
 
-Omit `workspace` for a single package. `command` is a JSON argument array. Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the [working CI example](.github/workflows/test.yml).
+Omit `workspace` for a single package. `command` is a JSON argument array. Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the CI example in `.github/workflows/test.yml` in the source checkout.
 
 When GitHub checks out the PR merge commit, its first parent is the PR base. Bisection over that range has just one candidate, the merge itself. To search individual PR commits, check out `github.event.pull_request.head.sha` and set `base` to a passing commit on its first-parent history.
 
@@ -426,7 +427,7 @@ github-token: ${{ github.token }}
 
 ## Codex and Claude Code
 
-Make the CLI available in the target project with `npm link` from this checkout, or give the agent the absolute path to `bin/wasitme.js`. Copy the [WasItMe skill](skills/wasitme/SKILL.md) into the target project as `.agents/skills/wasitme/SKILL.md` for Codex or `.claude/skills/wasitme/SKILL.md` for Claude Code. In a new session, invoke `$wasitme` or `/wasitme` and describe the test scope and revision.
+After a project install, copy `node_modules/wasitme/skills/wasitme/SKILL.md` into the target project as `.agents/skills/wasitme/SKILL.md` for Codex or `.claude/skills/wasitme/SKILL.md` for Claude Code. In a new session, invoke `$wasitme` or `/wasitme` and describe the test scope and revision.
 
 Example guidance for `AGENTS.md` or `CLAUDE.md`
 
@@ -445,11 +446,11 @@ The compact view includes up to ten cases and five diagnostics. `omittedCases` a
 
 ### MCP over stdio
 
-After installing the private CLI, choose the command for your client. Launch the server in the trusted project under test. The runner executes code from that checkout and the chosen Git revisions.
+Choose the command for your client. Launch the server in the trusted project under test. The runner executes code from that checkout and the chosen Git revisions. For a global install, replace `npx -y wasitme@1.12.0 mcp` with `wasitme mcp`.
 
 ```bash
-codex mcp add wasitme -- wasitme mcp
-claude mcp add --transport stdio wasitme -- wasitme mcp
+codex mcp add wasitme -- npx -y wasitme@1.12.0 mcp
+claude mcp add --transport stdio wasitme -- npx -y wasitme@1.12.0 mcp
 ```
 
 | Tool | Example arguments | Result |

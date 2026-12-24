@@ -1,19 +1,19 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.11.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.12.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
   <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
-  <a href="https://github.com/xia0ne/WasItMe/actions/workflows/test.yml"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
+  <a href="#快速开始"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12524E?style=flat-square" alt="MIT 许可证" /></a>
 </div>
 
 **WasItMe** 是一款适用于 Vitest、Jest 和 Playwright Test 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。
 
-[快速开始](#快速开始) · [安装私有版本](#安装私有版本) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
+[快速开始](#快速开始) · [安装方式](#安装方式) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
 
 <p align="center">
   <picture>
@@ -42,13 +42,34 @@
 
 ## 快速开始
 
-需要 macOS 或 Linux、Node.js 22.12+ 和 Git。私有版支持直接运行源码或安装本地压缩包。
-
-**先试试演示**
+需要 macOS 或 Linux、Node.js 22.12+ 和 Git。在已安装 Vitest、Jest 或 Playwright Test 的可信 Git 项目中，先检查环境，再对照最近一次提交检查本地改动。
 
 ```bash
-git clone https://github.com/xia0ne/WasItMe.git
-cd WasItMe
+npx wasitme doctor --base HEAD
+npx wasitme --base HEAD
+```
+
+两条命令都会自动识别所选包的测试框架。工具先看 `scripts.test` 开头的命令，再看框架配置文件或 `jest` 字段，最后看声明的依赖。若某一步匹配到多个框架，请用 `--runner vitest`、`--runner jest` 或 `--runner playwright` 指定。找不到线索时，两条命令都默认使用 Vitest。可运行 `wasitme init` 保存[项目默认配置](#项目默认配置)。
+
+`doctor` 检查环境，第二条命令运行测试。首次运行全部通过时，工具会跳过基线对照。按默认策略，首次运行有失败时返回 `1`，即使重试后通过也一样。遇到无法判断的用例或运行异常时，优先返回 `2`。[退出码与 CI 策略](#报告与-ci)
+
+### 安装方式
+
+全局安装后可以直接运行下文中的 `wasitme` 命令，也可以给每条命令加上 `npx` 前缀。要在项目中固定版本，运行 `npm install -D --save-exact wasitme@1.12.0`。
+
+```bash
+npm install -g wasitme
+wasitme --version
+```
+
+离线安装时，在安装包目录运行 `npm install -g --offline ./wasitme-1.12.0.tgz`。安装包包含中文 README、Schema、Action、Skill 和演示图片。项目内安装后可在 `node_modules/wasitme/` 下查看。
+
+<details>
+<summary><strong>从 WasItMe 源码运行演示</strong></summary>
+
+文中的 `npm run demo` 和 `npm run bench` 使用源码仓库里的开发脚本。在仓库根目录运行以下命令。
+
+```bash
 npm ci
 npm run demo
 ```
@@ -74,18 +95,9 @@ npm run demo -- --verify-fix      # 用旧代码验证回归测试
 npm run --silent demo -- --base-retries 2 --json  # 查看三轮基线测试的结果
 ```
 
-**用在自己的项目里**
+在其他项目中试用源码时，可先运行 `npm link`，或直接调用 `node /path/to/WasItMe/bin/wasitme.js`。运行 `npm test` 和 `npm run test:package` 验证 CLI 和离线安装。`npm pack` 保留本地文档链接，`npm run pack:release` 生成指向同版本 npm 文件的链接。
 
-在 WasItMe 目录运行 `npm link`，再进入已安装 Vitest、Jest 或 Playwright Test 的 Git 项目。运行以下两条命令，对照最近一次提交检查本地改动。
-
-```bash
-wasitme doctor --base HEAD
-wasitme --base HEAD
-```
-
-两条命令都会自动识别所选包的测试框架。工具先看 `scripts.test` 开头的命令，再看框架配置文件或 `jest` 字段，最后看声明的依赖。若某一步匹配到多个框架，请用 `--runner vitest`、`--runner jest` 或 `--runner playwright` 指定。找不到线索时，两条命令都默认使用 Vitest。可运行 `wasitme init` 保存[项目默认配置](#项目默认配置)。
-
-`doctor` 检查环境，第二条命令运行测试。首次运行全部通过时，工具会跳过基线对照。按默认策略，首次运行有失败时返回 `1`，即使重试后通过也一样。遇到无法判断的用例或运行异常时，优先返回 `2`。[退出码与 CI 策略](#报告与-ci)
+</details>
 
 <details>
 <summary><strong>筛选用例、调整重试次数或使用项目测试脚本</strong></summary>
@@ -118,19 +130,6 @@ wasitme --verify-fix --base HEAD --runner playwright -- npm test
 ```
 
 请为各个 project 设置唯一名称。报告会区分项目和嵌套测试组，复现命令会定位文件、项目和标题。WasItMe 管理重试、JSON 报告和临时输出，关闭快照更新，将符合预期的失败视为跳过。缺少浏览器时会报告对照不完整。UI 模式、分片、自定义报告器参数和框架重试参数与对照流程冲突。Action 使用 `runner: playwright`，项目配置使用 `"runner": "playwright"`。
-
-### 安装私有版本
-
-WasItMe 目前采用私有分发。使用源码时，可在要检查的项目里直接运行 `node /path/to/WasItMe/bin/wasitme.js`。
-
-在 WasItMe 源码目录执行 `npm pack` 生成安装包，或直接使用已有的安装包。在安装包所在目录执行以下命令。
-
-```bash
-npm install --global --offline ./wasitme-1.11.0.tgz
-wasitme --version
-```
-
-交付前可在源码目录依次执行 `npm ci`、`npm test` 和 `npm run test:package`。最后一条命令会在临时目录中打包并安装 CLI，用 Vitest、Jest、Playwright Test、npm 和 pnpm 检查单包与跨包场景。
 
 ### 诊断项目环境
 
@@ -394,12 +393,14 @@ wasitme --previous before.json --save-json after.json --html comparison.html
 
 ### 本地 GitHub Action
 
-在 PR 工作流中，将目标项目检出到 `app`，设置 `fetch-depth: 0` 并安装测试依赖。把 WasItMe 检出到同级的 `wasitme` 目录，再将以下步骤加入 Ubuntu 或 macOS 任务。这个本地 Action 使用 Node 24，直接运行检出的代码。
+在 PR 工作流中，将目标项目检出到 `app`，设置 `fetch-depth: 0` 并安装测试依赖。以下步骤在 `app` 的同级目录安装 Action，并在 Ubuntu 或 macOS 上用 Node 24 运行。如果已将源码检出到 `wasitme`，可以跳过安装步骤，直接使用 `uses: ./wasitme`。
 
 ```yaml
+- name: Install WasItMe
+  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.12.0
 - name: Compare cart tests
   id: regression
-  uses: ./wasitme
+  uses: ./wasitme-tools/node_modules/wasitme
   with:
     working-directory: app
     workspace: '@shop/web'
@@ -409,7 +410,7 @@ wasitme --previous before.json --save-json after.json --html comparison.html
     timings: 'true'
 ```
 
-单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。设置 `bisect: 'true'` 可在标注和步骤摘要中查看首次失败的提交。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。[完整输入参数](action.yml) · [仓库 CI 实例](.github/workflows/test.yml)
+单包项目可省略 `workspace`。`command` 使用 JSON 参数数组。设置 `bisect: 'true'` 可在标注和步骤摘要中查看首次失败的提交。验证修复时指定回归测试，设置 `verify-fix: 'true'` 并省略 `fail-on`。参见[完整输入参数](action.yml)和源码里的 `.github/workflows/test.yml`。
 
 如果 GitHub 检出的是 PR 的合并提交，它的第一父提交就是 PR 基线。此时搜索范围里只有合并提交本身。要定位 PR 内部的具体提交，请检出 `github.event.pull_request.head.sha`，再把 `base` 设为该分支第一父链上已知通过的提交。
 
@@ -426,7 +427,7 @@ github-token: ${{ github.token }}
 
 ## 接入 Codex 和 Claude Code
 
-先在 WasItMe 仓库执行 `npm link`，或把 `bin/wasitme.js` 的绝对路径告诉 Agent。将 [WasItMe Skill](skills/wasitme/SKILL.md) 复制到目标项目。Codex 使用 `.agents/skills/wasitme/SKILL.md`，Claude Code 使用 `.claude/skills/wasitme/SKILL.md`。打开新会话，通过 `$wasitme` 或 `/wasitme` 说明需要排查的测试范围和基线。
+项目内安装后，复制 `node_modules/wasitme/skills/wasitme/SKILL.md`。Codex 使用 `.agents/skills/wasitme/SKILL.md`，Claude Code 使用 `.claude/skills/wasitme/SKILL.md`。打开新会话，通过 `$wasitme` 或 `/wasitme` 说明需要排查的测试范围和基线。
 
 可在 `AGENTS.md` 或 `CLAUDE.md` 中加入以下说明。
 
@@ -445,11 +446,11 @@ wasitme --verify-fix --base HEAD --agent -- vitest run src/cart.test.ts -t subto
 
 ### 通过标准输入输出接入 MCP
 
-安装私有 CLI 后，按客户端选择一条命令。在可信的目标项目中启动服务，测试会执行工作区和所选 Git 版本中的代码。
+按客户端选择一条命令。在可信的目标项目中启动服务，测试会执行工作区和所选 Git 版本中的代码。已全局安装时，可将 `npx -y wasitme@1.12.0 mcp` 换成 `wasitme mcp`。
 
 ```bash
-codex mcp add wasitme -- wasitme mcp
-claude mcp add --transport stdio wasitme -- wasitme mcp
+codex mcp add wasitme -- npx -y wasitme@1.12.0 mcp
+claude mcp add --transport stdio wasitme -- npx -y wasitme@1.12.0 mcp
 ```
 
 | 工具 | 参数示例 | 结果 |

@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.12.0 · npm distribution
+
+- Prepared the MIT-licensed CLI and MCP server for npm with zero runtime dependencies. Run `npx wasitme doctor --base HEAD` to check a project or `npm install -g wasitme` for a global install.
+- Added offline checks for npx, global installs and MCP discovery alongside the existing project installation tests.
+- Added a GitHub Actions workflow for npm trusted publishing on stable GitHub releases after both platform checks pass.
+
 ## 1.11.0 · Private release
 
 - Added `--agent` for single-line JSON with complete counts, priority cases, verification verdicts and bisection bounds. Use `--save-json` to keep the v1 evidence from the same run.
