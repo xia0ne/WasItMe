@@ -225,7 +225,7 @@ export async function analyze(command, options, tmp, log) {
     if (workspace) report.workspace = workspace;
     const cwd = join(process.cwd(), workspace?.cwd ?? ".");
     operation = "initial";
-    runner = selectRunner(command, options.runner, cwd);
+    runner = options.builtinRunner ?? selectRunner(command, options.runner, cwd);
     report.runner = runner.id;
     if (options.retryWorkers) validateWorkerOptions(runner, command, cwd);
     if (options.changed) {

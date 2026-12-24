@@ -25,7 +25,9 @@ const help =
   "  wasitme doctor [--base ref] [--runner name] [--workspace pkg] [--no-config] [--json]\n" +
   "  wasitme cache status|clear  Inspect or clear this repository's saved dependencies\n" +
   "  wasitme history [--flaky | --regressions | --trend] [--limit N] [--json]\n" +
-  "  wasitme history clear [--json]  Clear this repository's recorded runs\n\n" +
+  "  wasitme history clear [--json]  Clear this repository's recorded runs\n" +
+  "  wasitme demo         Run a self-contained Git comparison demo\n" +
+  "  wasitme help [demo]  Show command help\n\n" +
   "  --runner <name>    Override detection with vitest, jest or playwright\n" +
   "  --workspace <pkg>  Select one package by name or path from the Git root\n" +
   "  --base <ref>       Compare an exact revision (default: merge base with main)\n" +
@@ -63,6 +65,22 @@ const help =
   "Verification: 0 verified and green, 1 no fix or still failing, 2 inconclusive.\n" +
   "Use --only and --fail-on in failure attribution mode only.";
 
+const demoHelp =
+  "wasitme demo [options]\n\n" +
+  "Run cart tests in a temporary Git repository with Node.js and Git.\n\n" +
+  "  --bisect             Locate the seeded regression commit\n" +
+  "  --verify-fix         Verify the seeded fix against the previous code\n" +
+  "  --apply-tests-to-base  Try the new discount test against the old code\n" +
+  "  --only branch-only   Show just the cart regression\n" +
+  "  -i, --interactive    Inspect attempts by case number\n" +
+  "  --html <path>        Save an offline report to a new file\n" +
+  "  --json               Print the full report as JSON\n" +
+  "  --agent              Print compact JSON for automation\n" +
+  "  --quiet              Hide progress and case details\n" +
+  "  --help               Show this demo help\n\n" +
+  "The demo cleans up automatically and exits 0 for the expected results.\n" +
+  "JSON exitCode reflects the test policy of the example project.";
+
 function exitCode(report, failOn) {
   if (report.problems.length) return 2;
   if (report.verification) {
@@ -77,7 +95,7 @@ function exitCode(report, failOn) {
   return selected.length ? 1 : 0;
 }
 
-function parseOptions(args, program, inspecting) {
+function parseOptions(args, program, mode) {
   const { values } = parseArgs({
     args,
     options: {
@@ -116,19 +134,25 @@ function parseOptions(args, program, inspecting) {
     },
   });
   if (values.help) {
-    console.log(help);
+    console.log(mode === "demo" ? demoHelp : help);
     return;
   }
   if (values.version) {
     console.log(pkg.version);
     return;
   }
-  if (inspecting) {
+  if (mode === "doctor") {
     const allowed = ["base", "runner", "workspace", "no-config", "json"];
     const invalid = Object.keys(values).find((name) => !allowed.includes(name));
     if (invalid || program) throw new Error("doctor accepts --base, --runner, --workspace, --no-config and --json.");
   }
-  const config = projectDefaults(values, program);
+  if (mode === "demo") {
+    if (program !== undefined) throw new Error("wasitme demo runs its own tests. See wasitme help demo.");
+    const unsupported = ["base", "runner", "workspace", "changed", "retry-workers", "record", "cache", "github"];
+    const invalid = unsupported.find(name => values[name] !== undefined);
+    if (invalid) throw new Error("wasitme demo does not support --" + invalid + ". See wasitme help demo.");
+  }
+  const config = mode === "demo" ? undefined : projectDefaults(values, program);
   for (const key of ["html", "previous", "save-json"]) {
     if (values[key] !== undefined && !values[key].trim()) throw new Error("--" + key + " requires a file path.");
   }
@@ -222,6 +246,13 @@ export function actionInputError(error) {
 }
 
 export async function main(argv, publish) {
+  if (argv[0] === "help") {
+    if (argv.length > 2 || (argv.length === 2 && argv[1] !== "demo")) {
+      throw new Error("Usage: wasitme help [demo]");
+    }
+    console.log(argv[1] === "demo" ? demoHelp : help);
+    return;
+  }
   if (argv[0] === "mcp") {
     if (argv.length !== 1) throw new Error("Usage: wasitme mcp");
     const { serve } = await import("./mcp.js");
@@ -236,10 +267,11 @@ export async function main(argv, publish) {
   const split = argv.indexOf("--");
   const args = split < 0 ? argv : argv.slice(0, split);
   const command = split < 0 ? [] : argv.slice(split + 1);
+  const demoMode = args[0] === "demo";
   if (args[0] === "doctor") {
     let options;
     try {
-      options = parseOptions(args.slice(1), command[0], true);
+      options = parseOptions(args.slice(1), command[0], "doctor");
     } catch (error) {
       return doctor(undefined, args.includes("--json"), error);
     }
@@ -247,7 +279,7 @@ export async function main(argv, publish) {
     return;
   }
   const agent = args.includes("--agent");
-  const github = args.includes("--github") && !args.includes("--json") && !agent;
+  const github = !demoMode && args.includes("--github") && !args.includes("--json") && !agent;
   if (github && (!process.env.GITHUB_OUTPUT || !process.env.GITHUB_STEP_SUMMARY)) {
     throw new Error("--github requires GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.");
   }
@@ -256,31 +288,33 @@ export async function main(argv, publish) {
   let tmp;
   let recording;
   try {
-    options = parseOptions(args, command[0]);
+    options = demoMode ? parseOptions(args.slice(1), command[0], "demo") : parseOptions(args, command[0]);
     if (!options) return;
     const { values } = options;
     if (values.record) recording = recordingContext();
     tmp = mkdtempSync(join(tmpdir(), "wasitme-"));
-    report = await analyze(
-      command,
-      {
-        base: values.base,
-        changed: values.changed,
-        bisect: values.bisect,
-        runner: values.runner,
-        workspace: values.workspace?.[0],
-        applyTestsToBase: values["apply-tests-to-base"],
-        verifyFix: values["verify-fix"],
-        timings: values.timings,
-        cacheDir: values.cache ? tmpdir() : undefined,
-        retries: Number(values.retries),
-        retryWorkers: values["retry-workers"] === "auto" ? availableParallelism() : Number(values["retry-workers"] ?? 0),
-        baseRetries: Number(values["base-retries"]),
-        timeout: values.timeout && Number(values.timeout),
-      },
-      tmp,
-      values.quiet || values.github || agent ? () => {} : console.error,
-    );
+    const log = values.quiet || values.github || agent ? () => {} : console.error;
+    const settings = {
+      base: values.base,
+      changed: values.changed,
+      bisect: values.bisect,
+      runner: values.runner,
+      workspace: values.workspace?.[0],
+      applyTestsToBase: values["apply-tests-to-base"],
+      verifyFix: values["verify-fix"],
+      timings: values.timings,
+      cacheDir: values.cache ? tmpdir() : undefined,
+      retries: Number(values.retries),
+      retryWorkers: values["retry-workers"] === "auto" ? availableParallelism() : Number(values["retry-workers"] ?? 0),
+      baseRetries: Number(values["base-retries"]),
+      timeout: values.timeout && Number(values.timeout),
+    };
+    if (demoMode) {
+      const { runDemo } = await import("./demo.js");
+      report = await runDemo(settings, tmp, log);
+    } else {
+      report = await analyze(command, settings, tmp, log);
+    }
   } catch (error) {
     if (!options && github) return actionInputError(error);
     if (!args.includes("--json") && !github && !agent) throw error;
@@ -378,6 +412,12 @@ export async function main(argv, publish) {
   console.log(
     values.json ? JSON.stringify(output, null, 2) : render(output, values.markdown, display),
   );
+  if (demoMode && !only && !values.json && !values.markdown && !values.quiet && !report.problems.length) {
+    if (report.verification) console.log("\nThe new test catches the old $7 total and passes with the fixed $12 total.");
+    else if (report.bisect) console.log("\nTry the fix: npx wasitme demo --verify-fix");
+    else console.log("\nStart with cart total. Four $3 items should cost $12, but the cart returned $7.\n" +
+      "Trace the change: npx wasitme demo --bisect\nCheck the fix:    npx wasitme demo --verify-fix");
+  }
   if (values.interactive) await browse(output);
   return report;
 }

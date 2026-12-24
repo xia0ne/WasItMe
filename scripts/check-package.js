@@ -16,15 +16,21 @@ function install() {
   const options = { cwd: temp, encoding: "utf8" };
   const archive = execFileSync(process.execPath, [join(import.meta.dirname, "pack-release.js")], options).trim();
   const tarball = join(temp, archive);
-  const version = execFileSync("npx", [
-    "--offline", "--yes", "--cache", join(temp, "cache"), "--package=" + tarball, "wasitme", "--version",
-  ], options);
-  assert.equal(version.trim(), pkg.version);
+  const npx = [
+    "--offline", "--yes", "--cache", join(temp, "cache"), "--package=" + tarball, "wasitme",
+  ];
+  assert.equal(execFileSync("npx", [...npx, "--version"], options).trim(), pkg.version);
+  const demo = JSON.parse(execFileSync("npx", [...npx, "demo", "--quiet", "--json"], options));
+  assert.equal(demo.runner, "demo");
+  assert.deepEqual(demo.summary, {
+    total: 4, failed: 4, branchOnly: 1, alsoOnBase: 1, retryPassed: 1, inconclusive: 1,
+  });
   const prefix = join(temp, "global");
   execFileSync("npm", [
     "install", "--global", "--prefix", prefix, "--offline", "--no-audit", "--no-fund", "--ignore-scripts", tarball,
   ], options);
   assert.equal(execFileSync(join(prefix, "bin/wasitme"), ["--version"], options).trim(), pkg.version);
+  assert.match(execFileSync(join(prefix, "bin/wasitme"), ["help"], options), /wasitme demo/);
   execFileSync("npm", [
     "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", "--no-save", tarball,
   ], { cwd: temp });
@@ -53,7 +59,9 @@ function install() {
   assert.equal(init.result.serverInfo.version, pkg.version);
   assert.equal(list.result.tools.length, 5);
   const schema = JSON.parse(readFileSync(join(installed, "docs/report.schema.json")));
-  return new Ajv().compile(schema);
+  const validate = new Ajv().compile(schema);
+  assert.ok(validate(demo), JSON.stringify(validate.errors));
+  return validate;
 }
 
 function initialize(repo, runner) {

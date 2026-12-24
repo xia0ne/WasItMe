@@ -147,6 +147,7 @@ function invocation(runner, command, files, output, changedBase, cwd) {
 }
 
 export function reproduce(command, test, runner = selectRunner(command)) {
+  if (runner.reproduce) return runner.reproduce(test);
   const [program, ...args] = invocation(runner, command, [runner.target(test)]);
   const direct = program === runner.id;
   const argv = direct ? ["npx", "--no-install", program] : [program];
@@ -235,7 +236,7 @@ export async function run(command, cwd, output, files = [], timeoutSeconds, runn
   const [program, ...args] = invocation(runner, command, files, output, changedBase, cwd);
   if (workers) args.push((runner === playwright ? "--workers=" : "--maxWorkers=") + workers);
   const direct = program === runner.id;
-  if (direct) args.unshift(findRunner(cwd, runner));
+  if (direct && runner.bin) args.unshift(findRunner(cwd, runner));
   const env = {
     ...process.env,
     PWD: cwd,
