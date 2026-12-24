@@ -58,15 +58,18 @@ export async function runDemo(settings, tmp, log) {
   const root = join(tmp, "project");
   mkdirSync(root);
   const cwd = process.cwd();
-  const env = process.env;
-  // A Git hook can export the caller's work tree and index. Isolate every Git
-  // operation, including checkouts and cleanup performed by the analyzer.
-  process.env = { ...env };
+  // Git hooks can export the caller's index and work tree. Child processes
+  // can inherit the native environment even after process.env is reassigned.
+  const saved = {};
   try {
-    for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete process.env[key];
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("GIT_") || key === "NODE_TEST_CONTEXT") {
+        saved[key] = process.env[key];
+        delete process.env[key];
+      }
+    }
     process.env.GIT_CONFIG_GLOBAL = "/dev/null";
     process.env.GIT_CONFIG_NOSYSTEM = "1";
-    delete process.env.NODE_TEST_CONTEXT;
     process.chdir(root);
     log("WasItMe demo · Cart tests in a temporary Git repository");
     const expectedBad = prepareProject(settings);
@@ -76,7 +79,9 @@ export async function runDemo(settings, tmp, log) {
     checkResults(report, expectedBad);
     return report;
   } finally {
-    process.env = env;
+    delete process.env.GIT_CONFIG_GLOBAL;
+    delete process.env.GIT_CONFIG_NOSYSTEM;
+    Object.assign(process.env, saved);
     process.chdir(cwd);
   }
 }
