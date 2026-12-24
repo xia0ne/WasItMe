@@ -48,9 +48,11 @@ test("demo runs four cases in isolation and cleans up even when Git is missing",
 
 test("demo ignores caller configuration and Git overrides, and keeps requested reports", t => {
   const cwd = sandbox(t);
+  const overrides = mkdtempSync(join(tmpdir(), "wasitme git overrides "));
+  t.after(() => rmSync(overrides, { recursive: true, force: true }));
   execFileSync("git", ["init", "-q"], { cwd });
   writeFileSync(join(cwd, "wasitme.config.json"), "invalid");
-  const env = { GIT_INDEX_FILE: join(cwd, "caller-index"), GIT_WORK_TREE: cwd, GIT_DIR: join(cwd, "unused") };
+  const env = { GIT_INDEX_FILE: join(overrides, "caller-index"), GIT_WORK_TREE: cwd, GIT_DIR: join(overrides, "unused") };
   const result = run(cwd, ["demo", "--agent", "--save-json", "full.json", "--html", "cart.html"], 0, env);
   assert.equal(result.stderr, "");
   assert.equal(JSON.parse(result.stdout).exitCode, 2);

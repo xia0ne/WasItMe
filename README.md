@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
-  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.12.0</a></p>
+  <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.13.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -14,6 +14,10 @@
 **WasItMe** is a CLI for Vitest, Jest and Playwright Test. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
 
 [Quick start](#quick-start) · [Installation](#installation) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
+
+```bash
+npx wasitme demo
+```
 
 <p align="center">
   <picture>
@@ -42,7 +46,18 @@ See [compatibility measurements](docs/compatibility.md) for the 792 selected tes
 
 ## Quick Start
 
-Requires Node.js 22.12+ and Git on macOS or Linux. In a trusted Git project with Vitest, Jest or Playwright Test installed, check the setup and compare local edits with the latest commit.
+Requires Node.js 22.12+ and Git on macOS or Linux. Try the cart example from any directory. It uses Node’s built-in test runner in a temporary Git repository and removes the repository afterward.
+
+```bash
+npx wasitme demo -i            # Enter 1 to inspect cart total, then q to quit
+npx wasitme demo --bisect      # Find the commit that changed multiplication to addition
+npx wasitme demo --verify-fix  # Check that the new test catches the old bug
+npx wasitme help demo          # Use npx wasitme help for all commands
+```
+
+The demo exits `0` when it reproduces the expected results. The JSON report keeps the example’s policy `exitCode`, including `2` when the new discount test is missing on the baseline.
+
+In a trusted Git project with Vitest, Jest or Playwright Test installed, check the setup and compare local edits with the latest commit.
 
 ```bash
 npx wasitme doctor --base HEAD
@@ -55,14 +70,14 @@ Both commands infer the runner from the selected package. They check the start o
 
 ### Installation
 
-Install globally for the `wasitme` commands below, or prefix each command with `npx`. To pin the CLI in a project, run `npm install -D --save-exact wasitme@1.12.0`.
+Install globally for the `wasitme` commands below, or prefix each command with `npx`. To pin the CLI in a project, run `npm install -D --save-exact wasitme@1.13.0`.
 
 ```bash
 npm install -g wasitme
 wasitme --version
 ```
 
-For an offline installation, run `npm install -g --offline ./wasitme-1.12.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
+For an offline installation, run `npm install -g --offline ./wasitme-1.13.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
 
 <details>
 <summary><strong>Run the demo from a WasItMe source checkout</strong></summary>
@@ -108,7 +123,7 @@ wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
 wasitme --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --runner jest -- npm test -- src/cart.test.js
-wasitme --help
+wasitme help                    # Also --help or -h
 ```
 
 A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
@@ -397,7 +412,7 @@ For a pull request, check out the project into `app` with `fetch-depth: 0` and i
 
 ```yaml
 - name: Install WasItMe
-  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.12.0
+  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.13.0
 - name: Compare cart tests
   id: regression
   uses: ./wasitme-tools/node_modules/wasitme
@@ -446,11 +461,11 @@ The compact view includes up to ten cases and five diagnostics. `omittedCases` a
 
 ### MCP over stdio
 
-Choose the command for your client. Launch the server in the trusted project under test. The runner executes code from that checkout and the chosen Git revisions. For a global install, replace `npx -y wasitme@1.12.0 mcp` with `wasitme mcp`.
+Choose the command for your client. Launch the server in the trusted project under test. The runner executes code from that checkout and the chosen Git revisions. For a global install, replace `npx -y wasitme@1.13.0 mcp` with `wasitme mcp`.
 
 ```bash
-codex mcp add wasitme -- npx -y wasitme@1.12.0 mcp
-claude mcp add --transport stdio wasitme -- npx -y wasitme@1.12.0 mcp
+codex mcp add wasitme -- npx -y wasitme@1.13.0 mcp
+claude mcp add --transport stdio wasitme -- npx -y wasitme@1.13.0 mcp
 ```
 
 | Tool | Example arguments | Result |

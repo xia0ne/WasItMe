@@ -42,7 +42,7 @@
           <a class="button primary" href="#demo" id="try">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span data-zh="体验演示">Try the demo</span>
           </a>
-          <button class="command" type="button"><code>npx wasitme --base HEAD</code></button>
+          <button class="command" type="button"><code>npx wasitme demo</code></button>
         </div>
         <div class="runners">
           <span data-zh="支持">Works with</span>
@@ -62,7 +62,7 @@
       </div>
       <div class="console-body">
         <div class="output">
-          <code class="invocation">wasitme --base HEAD -i</code>
+          <code class="invocation">npx wasitme demo -i</code>
           <p class="progress" role="status"></p>
           <div class="results">
             <button type="button" class="case regression" aria-pressed="true"><b>branch-only</b>cart total</button>
@@ -125,10 +125,13 @@
       <div class="wrap block split">
         <div>
           <h2 data-zh="快速开始">Get started</h2>
-          <p data-zh="在已安装测试依赖的 Git 项目里试用 WasItMe v1.12.0。需要 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">Try WasItMe v1.12.0 in a Git project with its test dependencies installed. You'll need macOS or Linux, Git and Node.js 22.12 or later.</p>
+          <p data-zh="在任意目录体验 WasItMe v1.13.0。需要 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">Try WasItMe v1.13.0 from any directory. You'll need macOS or Linux, Git and Node.js 22.12 or later.</p>
         </div>
         <div class="setup">
-          <h3 data-zh="检查项目环境，再对照 HEAD 查看本地改动">Check your setup and compare edits with HEAD</h3>
+          <h3 data-zh="查看演示选项，定位购物车回归">Explore the demo and trace the cart regression</h3>
+          <button class="command" type="button"><code>npx wasitme help demo</code></button>
+          <button class="command" type="button"><code>npx wasitme demo --bisect</code></button>
+          <h3 data-zh="在已安装测试依赖的项目里对照 HEAD 检查改动">Compare edits with HEAD in a project with test dependencies installed</h3>
           <button class="command" type="button"><code>npx wasitme doctor --base HEAD</code></button>
           <button class="command" type="button"><code>npx wasitme --base HEAD -i</code></button>
           <h3 data-zh="或通过 npm 全局安装">Or install globally with npm</h3>
@@ -155,7 +158,7 @@
         </details>
         <details>
           <summary data-zh="这个演示会访问我的仓库吗？">Does this demo access my repository?</summary>
-          <p data-zh="演示在浏览器中展示预先录制的购物车测试结果。检查自己的仓库时，在本地运行 CLI，测试会使用项目已有的环境与服务。">This page replays a saved set of cart test results in your browser. For your own repository, run the CLI locally. Tests use your project's environment and services.</p>
+          <p data-zh="网页回放预先录制的购物车测试结果。终端里的 npx wasitme demo 会创建临时 Git 仓库，实际执行测试，结束后自动清理。">This page replays saved cart test results in your browser. The npx wasitme demo command runs the tests in a temporary Git repository and cleans up afterward.</p>
         </details>
       </div>
     </section>

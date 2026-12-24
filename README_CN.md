@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.12.0</a></p>
+  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.13.0</a></p>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
   <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
@@ -14,6 +14,10 @@
 **WasItMe** 是一款适用于 Vitest、Jest 和 Playwright Test 的命令行工具。它会重跑失败的测试文件，在临时目录里检出 Git 基线，对照持续失败的用例，还能逐个追查回归首次出现在哪次提交。整个过程无需切换分支或暂存本地改动。
 
 [快速开始](#快速开始) · [安装方式](#安装方式) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code)
+
+```bash
+npx wasitme demo
+```
 
 <p align="center">
   <picture>
@@ -42,7 +46,18 @@
 
 ## 快速开始
 
-需要 macOS 或 Linux、Node.js 22.12+ 和 Git。在已安装 Vitest、Jest 或 Playwright Test 的可信 Git 项目中，先检查环境，再对照最近一次提交检查本地改动。
+需要 macOS 或 Linux、Node.js 22.12+ 和 Git。在任意目录都能体验购物车示例。演示用 Node 自带的测试框架在临时 Git 仓库里运行，结束后自动清理。
+
+```bash
+npx wasitme demo -i            # 输入 1 查看购物车总价的每次测试结果，按 q 退出
+npx wasitme demo --bisect      # 找出把乘法改成加法的提交
+npx wasitme demo --verify-fix  # 验证新增测试能否发现旧代码中的错误
+npx wasitme help demo          # 查看演示选项，运行 npx wasitme help 查看全部命令
+```
+
+演示得到预期结果时，命令返回 `0`。JSON 报告的 `exitCode` 保留示例项目按策略计算的退出码。例如，基线上缺少新增的折扣测试时，报告中的值为 `2`。
+
+在已安装 Vitest、Jest 或 Playwright Test 的可信 Git 项目中，先检查环境，再对照最近一次提交检查本地改动。
 
 ```bash
 npx wasitme doctor --base HEAD
@@ -55,14 +70,14 @@ npx wasitme --base HEAD
 
 ### 安装方式
 
-全局安装后可以直接运行下文中的 `wasitme` 命令，也可以给每条命令加上 `npx` 前缀。要在项目中固定版本，运行 `npm install -D --save-exact wasitme@1.12.0`。
+全局安装后可以直接运行下文中的 `wasitme` 命令，也可以给每条命令加上 `npx` 前缀。要在项目中固定版本，运行 `npm install -D --save-exact wasitme@1.13.0`。
 
 ```bash
 npm install -g wasitme
 wasitme --version
 ```
 
-离线安装时，在安装包目录运行 `npm install -g --offline ./wasitme-1.12.0.tgz`。安装包包含中文 README、Schema、Action、Skill 和演示图片。项目内安装后可在 `node_modules/wasitme/` 下查看。
+离线安装时，在安装包目录运行 `npm install -g --offline ./wasitme-1.13.0.tgz`。安装包包含中文 README、Schema、Action、Skill 和演示图片。项目内安装后可在 `node_modules/wasitme/` 下查看。
 
 <details>
 <summary><strong>从 WasItMe 源码运行演示</strong></summary>
@@ -108,7 +123,7 @@ wasitme --base origin/main -- pnpm test  # 与本地 origin/main 指向的提交
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
 wasitme --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --runner jest -- npm test -- src/cart.test.js
-wasitme --help
+wasitme help                    # 也可以用 --help 或 -h
 ```
 
 直接传入 `-- jest`、`-- playwright test` 或 `-- vitest run` 时会选择对应框架。文件名请放在框架选项之前，便于重试时替换。集成测试使用 Jest 30.5.2、Playwright Test 1.66.1 和 Vitest 4.1.12。JSON 报告通过 `runner` 字段记录所选框架，取值为 `jest`、`playwright` 或 `vitest`。
@@ -397,7 +412,7 @@ wasitme --previous before.json --save-json after.json --html comparison.html
 
 ```yaml
 - name: Install WasItMe
-  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.12.0
+  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.13.0
 - name: Compare cart tests
   id: regression
   uses: ./wasitme-tools/node_modules/wasitme
@@ -446,11 +461,11 @@ wasitme --verify-fix --base HEAD --agent -- vitest run src/cart.test.ts -t subto
 
 ### 通过标准输入输出接入 MCP
 
-按客户端选择一条命令。在可信的目标项目中启动服务，测试会执行工作区和所选 Git 版本中的代码。已全局安装时，可将 `npx -y wasitme@1.12.0 mcp` 换成 `wasitme mcp`。
+按客户端选择一条命令。在可信的目标项目中启动服务，测试会执行工作区和所选 Git 版本中的代码。已全局安装时，可将 `npx -y wasitme@1.13.0 mcp` 换成 `wasitme mcp`。
 
 ```bash
-codex mcp add wasitme -- npx -y wasitme@1.12.0 mcp
-claude mcp add --transport stdio wasitme -- npx -y wasitme@1.12.0 mcp
+codex mcp add wasitme -- npx -y wasitme@1.13.0 mcp
+claude mcp add --transport stdio wasitme -- npx -y wasitme@1.13.0 mcp
 ```
 
 | 工具 | 参数示例 | 结果 |

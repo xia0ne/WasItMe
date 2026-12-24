@@ -1,5 +1,11 @@
 # WasItMe releases
 
+## 1.13.0 · Built-in demo and CLI help
+
+- Run `npx wasitme demo` from any directory to compare four cart failures in a temporary Git repository. The example uses Node’s built-in test runner and cleans up after each run.
+- Try `demo -i`, `demo --bisect` or `demo --verify-fix` to inspect attempts, find the regression or verify the fix. Demo reports identify the runner as `demo` and preserve the example’s policy exit code.
+- Added `wasitme help` as an alias for `--help` and `-h`. Use `wasitme help demo` or `wasitme demo --help` for examples.
+
 ## 1.12.0 · npm distribution
 
 - Prepared the MIT-licensed CLI and MCP server for npm with zero runtime dependencies. Run `npx wasitme doctor --base HEAD` to check a project or `npm install -g wasitme` for a global install.

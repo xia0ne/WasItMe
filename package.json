@@ -1,6 +1,6 @@
 {
   "name": "wasitme",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "CLI and MCP server to compare Vitest, Jest and Playwright failures against Git, bisect regressions and verify fixes.",
   "author": "WasItMe contributors",
   "license": "MIT",
