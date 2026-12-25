@@ -2,18 +2,20 @@
   <h1>WasItMe</h1>
   <p><b>Did my change break this test, or was it already failing?</b></p>
   <p>English · <a href="README_CN.md">中文</a> · <a href="CHANGELOG.md">v1.13.0</a></p>
+  <a href="https://www.npmjs.com/package/wasitme"><img src="https://img.shields.io/npm/v/wasitme?style=flat-square&amp;logo=npm&amp;logoColor=white&amp;color=CB3837" alt="WasItMe on npm" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
-  <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/runner-Vitest-6E8427?style=flat-square&amp;logo=vitest&amp;logoColor=white" alt="Vitest" /></a>
-  <a href="https://jestjs.io/"><img src="https://img.shields.io/badge/runner-Jest-C21325?style=flat-square&amp;logo=jest&amp;logoColor=white" alt="Jest" /></a>
-  <a href="https://playwright.dev/"><img src="https://img.shields.io/badge/runner-Playwright-267b31?style=flat-square" alt="Playwright Test" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/runtime_deps-0-12524E?style=flat-square" alt="Zero runtime dependencies" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-12524E?style=flat-square" alt="MIT License" /></a>
 </div>
 
-**WasItMe** is a CLI for Vitest, Jest and Playwright Test. It retries failing files, compares persistent failures against a Git revision in a temporary checkout, and can trace each regression to its first failing commit. Your local edits stay in place.
+**WasItMe** is a CLI that shows which test failures your changes introduced. It retries failing **Vitest**, **Jest** and **Playwright Test** files, then checks persistent failures against a Git baseline in a temporary directory.
 
-[Quick start](#quick-start) · [Installation](#installation) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex and Claude Code](#codex-and-claude-code)
+[Quick start](#quick-start) · [Installation](#installation) · [Verdicts](#reading-the-results) · [Commands](#features) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex & Claude Code](#codex-and-claude-code) · [Contributing](#contributing)
+
+## Quick Start
+
+Try the shopping cart demo from any directory on macOS or Linux with **Node.js 22.12+** and **Git**. It runs real assertions with Node’s built-in test runner and cleans up the temporary repository afterward.
 
 ```bash
 npx wasitme demo
@@ -26,7 +28,71 @@ npx wasitme demo
   </picture>
 </p>
 
-> 💡 Four tests failed. Start with **cart total**. The tax test already failed on the base, the cache test passed on retry, and the discount test is new. [See the four verdicts](docs/demo.svg).
+**Four tests fail. Start with `cart total`.** Four items at three dollars each should cost `3 × 4 = 12`. The new code adds the price and quantity, giving `3 + 4 = 7`. The same test passes on `HEAD`.
+
+```bash
+npx wasitme demo -i            # Enter 1 to inspect the retries, then q to quit
+npx wasitme demo --bisect      # Find the commit that changed the formula
+npx wasitme demo --verify-fix  # Run the regression test against the old and fixed code
+```
+
+### Check your project
+
+In a trusted Git checkout with your test dependencies installed, run `doctor` to check the setup. Then choose a baseline.
+
+```bash
+npx wasitme doctor --base HEAD
+npx wasitme --base HEAD        # Compare uncommitted edits with the latest commit
+npx wasitme                    # Compare the working tree with the branch point by default
+```
+
+By default, WasItMe retries failing files once. If the initial run passes, it skips the baseline. To focus on regressions, run `npx wasitme --base HEAD --only branch-only`. `--only` filters the report. `--fail-on` controls the exit code. [Exit codes and CI policies](#reports-and-ci)
+
+Run `npx wasitme help` for all commands or `npx wasitme help demo` for demo options.
+
+### Installation
+
+Install globally for the `wasitme` commands below, or prefix each command with `npx`. To pin the CLI in a project, run `npm install -D --save-exact wasitme@1.13.0`.
+
+```bash
+npm install -g wasitme
+wasitme --version
+```
+
+For an offline installation, run `npm install -g --offline ./wasitme-1.13.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
+
+## Reading the Results
+
+| Terminal | JSON verdict | Evidence from the cart demo |
+| --- | --- | --- |
+| **Branch only** | `branch-only` | `cart total` failed twice locally and passed on the base. Inspect the price calculation first. |
+| **Also on base** | `also-on-base` | `legacy tax rule` failed with the same error on both revisions. |
+| **Passed on retry** | `retry-passed` | `cold cache` passed once the first run had warmed the cache. |
+| **Inconclusive** | `unknown` | The base has no `new discount` test to compare. |
+
+Try `npx wasitme demo --apply-tests-to-base`. WasItMe copies the current test file into the baseline checkout. The discount assertion now fails on both revisions, so it moves to **Also on base**. [View the original four verdicts](docs/demo.svg)
+
+The demo exits `0` for the expected results. Its JSON report uses `runner: "demo"` and preserves the example project’s policy `exitCode`. The default example reports `2` because the discount test is missing on the base.
+
+<details>
+<summary><strong>How to read line numbers and rerun a test</strong></summary>
+
+WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Run the command after `Rerun` in the project directory where you invoked WasItMe. All three runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
+
+When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
+
+</details>
+
+<details>
+<summary><strong>How WasItMe selects the base and matches failures</strong></summary>
+
+By default, WasItMe uses the merge base of `HEAD` and the first available ref in this order: `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`. Use `--base <ref>` to select an exact revision. In shallow CI checkouts, fetch enough history first.
+
+WasItMe retries failing files once by default (`--retries 1` to `5`). The baseline runs once by default. Use `--base-retries 0` to `5` to request additional runs in the same temporary worktree. If a test changes outcome across baseline runs, reports a different error, disappears or gets skipped, its verdict is **Inconclusive**.
+
+WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. By default the baseline runs its own tests.
+
+</details>
 
 ## Features
 
@@ -44,75 +110,7 @@ npx wasitme demo
 
 See [compatibility measurements](docs/compatibility.md) for the 792 selected tests from Vue Core, Pinia, Zod, Redux and Playwright examples, including baseline timings and reproduction steps.
 
-## Quick Start
-
-Requires Node.js 22.12+ and Git on macOS or Linux. Try the cart example from any directory. It uses Node’s built-in test runner in a temporary Git repository and removes the repository afterward.
-
-```bash
-npx wasitme demo -i            # Enter 1 to inspect cart total, then q to quit
-npx wasitme demo --bisect      # Find the commit that changed multiplication to addition
-npx wasitme demo --verify-fix  # Check that the new test catches the old bug
-npx wasitme help demo          # Use npx wasitme help for all commands
-```
-
-The demo exits `0` when it reproduces the expected results. The JSON report keeps the example’s policy `exitCode`, including `2` when the new discount test is missing on the baseline.
-
-In a trusted Git project with Vitest, Jest or Playwright Test installed, check the setup and compare local edits with the latest commit.
-
-```bash
-npx wasitme doctor --base HEAD
-npx wasitme --base HEAD
-```
-
-Both commands infer the runner from the selected package. They check the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, both commands fall back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
-
-`doctor` checks the setup. The second command runs the tests. A green run skips the baseline. With the default policy, exit `1` means the initial run had failures, even if a retry passed. Exit `2` takes precedence for inconclusive comparisons or operational errors. [Exit codes and CI policies](#reports-and-ci)
-
-### Installation
-
-Install globally for the `wasitme` commands below, or prefix each command with `npx`. To pin the CLI in a project, run `npm install -D --save-exact wasitme@1.13.0`.
-
-```bash
-npm install -g wasitme
-wasitme --version
-```
-
-For an offline installation, run `npm install -g --offline ./wasitme-1.13.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
-
-<details>
-<summary><strong>Run the demo from a WasItMe source checkout</strong></summary>
-
-The `npm run demo` and `npm run bench` examples use the development scripts in the source repository. From its root, run the following commands.
-
-```bash
-npm ci
-npm run demo
-```
-
-Each demo creates a temporary Git repository and cleans up afterward. Run `npm run demo -- --runner jest` for the same cases in Jest.
-
-Try `npm run demo -- --only branch-only` to focus on the regression. The terminal shows the definition line and a command you can copy in the project under test.
-
-```text
-Branch only  1
-  cart total  ·  math.test.js:5
-    Test file modified
-    Current  failed → failed    Base  passed
-    AssertionError: expected 7 to be 12 // Object.is equality
-    Rerun  npx --no-install vitest run ./math.test.js:5 -t '^cart total$'
-```
-
-Trace the cart bug, verify the repair or inspect the results as JSON.
-
-```bash
-npm run demo -- --bisect --quiet  # Find the commit that changed the formula
-npm run demo -- --verify-fix      # Check the repaired cart against the old code
-npm run --silent demo -- --base-retries 2 --json  # Inspect three baseline runs
-```
-
-Use `npm link` or `node /path/to/WasItMe/bin/wasitme.js` to try a checkout in another project. Run `npm test` and `npm run test:package` to verify the CLI and offline installs. Use `npm pack` for local documentation links or `npm run pack:release` for links to the versioned npm files.
-
-</details>
+WasItMe detects the runner in the selected package. It checks the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, it falls back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
 
 <details>
 <summary><strong>Filter tests, adjust retries or use a package script</strong></summary>
@@ -123,10 +121,9 @@ wasitme --base origin/main -- pnpm test  # Compare with the exact local ref
 wasitme --retries 2 -- vitest run src/cart.test.ts -t subtotal
 wasitme --base HEAD -- jest src/cart.test.js -t subtotal
 wasitme --runner jest -- npm test -- src/cart.test.js
-wasitme help                    # Also --help or -h
 ```
 
-A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
+A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner. Put file filters before runner flags so retries can replace them. The integration tests use Jest 30.5.2, Playwright Test 1.66.1 and Vitest 4.1.12. For project runs, JSON reports identify the selected `runner` as `jest`, `playwright` or `vitest`.
 
 Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and Jest's `--onlyChanged` conflict with the comparison. Pass `--changed` to WasItMe before the separator.
 
@@ -136,7 +133,7 @@ Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the test
 
 ### Playwright Test
 
-Try `npm run demo -- --runner playwright --diagnose` in this checkout. The cart example uses the test runner and needs no browser. For browser tests, prepare the target project's `@playwright/test`, browsers and services as you would for a regular test run.
+Try `npm run demo -- --runner playwright --diagnose` in the WasItMe source checkout. The cart example uses the test runner and needs no browser. For browser tests, prepare the target project's `@playwright/test`, browsers and services as you would for a regular test run.
 
 ```bash
 wasitme --base HEAD -- playwright test tests/cart.spec.ts --project=chromium -g subtotal
@@ -161,7 +158,7 @@ Doctor returns 0 when every check passes and 2 on a failed check. Its JSON conta
 
 ## Run tests related to changes
 
-Try `npm run demo -- --changed` here. Editing `cart.js` selects `math.test.js`, which imports it. The unrelated failure in `tax.test.js` stays outside the run.
+Try `npm run demo -- --changed` in the WasItMe source checkout. Editing `cart.js` selects `math.test.js`, which imports it. The unrelated failure in `tax.test.js` stays outside the run.
 
 ```bash
 wasitme --changed --base HEAD
@@ -182,7 +179,7 @@ WasItMe resolves the base before running tests. By default it compares the branc
 
 ## npm and pnpm workspaces
 
-Run `npm run demo -- --workspace @shop/web` here. The demo changes the price calculation in `@shop/core`. The unchanged test in `@shop/web` gets 7 locally and 12 on the base. Add `--verify-fix` to try a new regression test against the previous implementation.
+Run `npm run demo -- --workspace @shop/web` in the WasItMe source checkout. The demo changes the price calculation in `@shop/core`. The unchanged test in `@shop/web` gets 7 locally and 12 on the base. Add `--verify-fix` to try a new regression test against the previous implementation.
 
 From your repository, select one package by its exact name or Git-root-relative directory, or run WasItMe from the package directory itself.
 
@@ -215,33 +212,9 @@ wasitme --retry-workers 2 --cache --bisect --workspace @shop/web
 
 `npm run bench` measures default and warm-cache checkout preparation, cleanup and disk usage across five revisions with 32 packages and 4,096 dependency files in npm and pnpm layouts. It also compares one-worker and automatic Vitest retry times across four independent 250 ms test files. Each result is the median of five runs.
 
-## Reading the Results
-
-| Verdict | What happened in the demo |
-| --- | --- |
-| **Branch only** | `cart total` returned 7 instead of 12 on every local attempt. The same test passed on the base. |
-| **Also on base** | `legacy tax rule` failed with the same error on both revisions. |
-| **Passed on retry** | `cold cache` passed on the second run. This suggests an intermittent failure. |
-| **Inconclusive** | `new discount` didn't exist on the base. Skipped tests and errors that change between runs can also leave the result inconclusive. |
-
-WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Copy the command after `Rerun` into a shell in the same project directory. All three runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
-
-When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
-
-<details>
-<summary><strong>How WasItMe selects the base and matches failures</strong></summary>
-
-By default, WasItMe uses the merge base of `HEAD` and the first available ref in this order: `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`. Use `--base <ref>` to select an exact revision. In shallow CI checkouts, fetch enough history first.
-
-WasItMe retries failing files once by default (`--retries 1` to `5`). The baseline runs once by default. Use `--base-retries 0` to `5` to request additional runs in the same temporary worktree. If a test switches between passing and failing, changes its error, disappears or gets skipped, its verdict is **Inconclusive**.
-
-WasItMe matches tests by relative path and full test name, then compares the first meaningful error message after removing stack frames, terminal colors and checkout prefixes. Matching errors can still have different causes. By default the baseline runs its own tests.
-
-</details>
-
 ## Find the first failing commit
 
-Run `npm run demo -- --bisect --quiet` here. The fifth of eight commits changes multiplication to addition. WasItMe checks four commits to locate the change. The temporary repository gets new commit IDs on each run.
+Run `npx wasitme demo --bisect --quiet`. The fifth of eight commits changes multiplication to addition. WasItMe checks four commits to locate the change. Commit IDs vary between runs.
 
 ```text
 Bisect  4 of 8 first-parent commits checked
@@ -250,7 +223,7 @@ Branch only  1
     Last good  3943b745
     First bad  db39e2a3
     Commit  Add price and quantity in the cart total
-    Author  WasItMe Fixture
+    Author  WasItMe Demo
 ```
 
 In your project, choose a passing revision on the first-parent history of `HEAD`. The examples assume `HEAD~8` passed. Inspect the change with `git diff <last-good> <first-bad>` using the two IDs from your report.
@@ -276,7 +249,7 @@ If `--bisect` reports a first-parent error, run `git log --first-parent --onelin
 
 ## Verify a fix
 
-Run `npm run demo -- --verify-fix` in this checkout. The old cart adds the price and quantity. Two items at $2 cost $4 under either formula. A new test for four items at $3 gets $7 on the base and $12 after the fix.
+Run `npx wasitme demo --verify-fix`. The old cart adds the price and quantity. For two items at two dollars each, both formulas give the same total. The new test uses four items at three dollars each. It gets `7` on the base and `12` after the fix.
 
 In your project, select the regression test and the revision that contains the bug.
 
@@ -304,7 +277,7 @@ JSON lists copied paths in `appliedTests`. For verification, read `verification`
 
 ## Local test history
 
-Try `npm run demo -- history --flaky` in this checkout. The demo records two runs in a temporary repository. In both runs, `cold cache` fails once and passes on retry. The demo removes its history on exit.
+Try `npm run demo -- history --flaky` in the WasItMe source checkout. The demo records two runs in a temporary repository. In both runs, `cold cache` fails once and passes on retry. The demo removes its history on exit.
 
 In your project, add `--record` to each run you want to save. Query the history from any directory in the repository.
 
@@ -364,9 +337,9 @@ JSON `diagnosis[].members` contains zero-based indexes into `failures`. `match` 
 
 ## Reports and CI
 
-Try `npm run demo -- --interactive` here or `wasitme -i` in your project. Enter `/tax` to search by name, file or verdict and `/` to reset. Enter a case number to see attempts, errors and a rerun command. Press `q` or Enter to exit with the analysis result. Browsing requires a terminal and standard output mode. It respects `--only` and reads the completed report.
+Run `npx wasitme demo -i` to browse the example or `wasitme -i` to inspect your project. Enter `/tax` to search by name, file or verdict and `/` to reset. Enter a case number to see attempts, errors and a rerun command. Press `q` or Enter to exit. Browsing requires a terminal and standard output mode. It respects `--only` and reads the completed report.
 
-Try `npm run demo -- --html report.html` in this checkout. Open the standalone file offline to search by name or file, filter verdicts, inspect attempts and copy a rerun command. Add `--bisect` for the first failing commit or `--record` for recurring retry counts on matching cases. The report contains errors and command arguments. Review it before sharing. Paths are relative to the invocation directory and must be new.
+Try `npx wasitme demo --html report.html`. Open the standalone file offline to search by name or file, filter verdicts, inspect attempts and copy a rerun command. Add `--bisect` to see the first failing commit. In your project, use `wasitme --record --html history.html` to include retry counts from local history. The report contains errors and command arguments. Review it before sharing. Paths are relative to the invocation directory and must be new.
 
 ```bash
 wasitme --only branch-only,unknown        # Focus on failures that need investigation
@@ -408,24 +381,42 @@ Use the same test scope for both runs. `--previous` requires a v1 test report wi
 
 ### Local GitHub Action
 
-For a pull request, check out the project into `app` with `fetch-depth: 0` and install its test dependencies. The steps below install the Action alongside `app` and run it on Node 24 on Ubuntu or macOS. With a source checkout in `wasitme`, skip the install step and use `uses: ./wasitme`.
+For an npm project with a committed lockfile, save this workflow as `.github/workflows/wasitme.yml`. It installs WasItMe alongside your checkout and compares the PR merge commit with the PR base. New regressions, inconclusive comparisons and operational errors fail the check.
 
 ```yaml
-- name: Install WasItMe
-  run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.13.0
-- name: Compare cart tests
-  id: regression
-  uses: ./wasitme-tools/node_modules/wasitme
-  with:
-    working-directory: app
-    workspace: '@shop/web'
-    base: ${{ github.event.pull_request.base.sha }}
-    command: '["vitest", "run", "cart.test.js"]'
-    fail-on: branch-only,unknown
-    timings: 'true'
+name: WasItMe
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: app
+      - name: Install WasItMe
+        run: npm install --prefix wasitme-tools --ignore-scripts --no-save wasitme@1.13.0
+      - name: Compare tests with the PR base
+        id: regression
+        uses: ./wasitme-tools/node_modules/wasitme
+        with:
+          working-directory: app
+          base: ${{ github.event.pull_request.base.sha }}
+          fail-on: branch-only,unknown
+          timings: 'true'
 ```
 
-Omit `workspace` for a single package. `command` is a JSON argument array. Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the CI example in `.github/workflows/test.yml` in the source checkout.
+For a workspace, add `workspace: '@shop/web'` under `with`. To select a test file, add `command: '["vitest", "run", "cart.test.js"]'`. If you check out WasItMe separately into `wasitme`, skip the install step and use `uses: ./wasitme`.
+
+Set `bisect: 'true'` to include first failing commits in annotations and the summary. For verification, use `verify-fix: 'true'` with a regression test and omit `fail-on`. See [all inputs](action.yml) and the CI example in `.github/workflows/test.yml` in the source checkout.
 
 When GitHub checks out the PR merge commit, its first parent is the PR base. Bisection over that range has just one candidate, the merge itself. To search individual PR commits, check out `github.event.pull_request.head.sha` and set `base` to a passing commit on its first-parent history.
 
@@ -494,7 +485,7 @@ Run `npm run --silent demo -- --runner vitest --agent --save-json full.json > ag
 
 `--json` emits one JSON object on stdout. Check `schemaVersion` before consuming the report. Version 1 supports additive fields and diagnostic codes. Consumers should tolerate unfamiliar ones. [JSON Schema (2020-12)](docs/report.schema.json)
 
-- `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list. The demo verifies its four expected outcomes separately and can succeed with a nonzero report `exitCode`.
+- `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list.
 - `diagnostics` contains operational issues with `code`, `stage`, `message` and optional `file` and `name`. For example, a `suite-error` can affect a single file, a `timeout` identifies the interrupted stage, and `base-resolution` indicates an unavailable ref. Each diagnostic also appears in `problems` as text. An inconclusive comparison can have a failure-level `reasonCode` with no operational issue.
 - Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments. When `workspace` is present, use `workspace.cwd` relative to the original invocation directory. `workspace.path` is relative to the Git root and `workspace.name` is the package name when available.
 
@@ -506,4 +497,32 @@ Workspace membership, dependency inputs, scripts and lockfiles must match across
 
 Use trusted revisions. When the Git metadata directory is read-only, WasItMe checks out the requested commit in a temporary local clone that reads the original Git objects. Both checkout modes share your local environment, installed packages and any external services the tests use.
 
-Run `npm test` in the WasItMe checkout to test the parser and CLI.
+## Contributing
+
+From the root of a WasItMe source checkout, install the development dependencies and run the checks.
+
+```bash
+npm ci
+npm test              # CLI, Git comparisons, runners and MCP
+npm run test:package  # Test npx, global and project installs from the tarball
+```
+
+Use `node bin/wasitme.js demo` to try a local change to the bundled demo. The development scripts also cover individual test runners, workspaces and local history.
+
+```bash
+npm run demo                         # Vitest
+npm run demo -- --only branch-only
+npm run demo -- --runner jest
+npm run demo -- --runner playwright
+npm run demo -- --workspace @shop/web
+npm run demo -- history --flaky
+npm run --silent demo -- --base-retries 2 --json
+```
+
+To try the checkout in another project, use `npm link` or run `node /path/to/WasItMe/bin/wasitme.js --base HEAD` from that project. For a bug report, include the command, runner version, Git baseline and expected and observed verdicts. A small reproduction helps us check the fix.
+
+Use `npm pack` for local documentation links or `npm run pack:release` for links to versioned npm files.
+
+## License
+
+[MIT](LICENSE) © WasItMe contributors
