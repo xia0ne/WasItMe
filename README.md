@@ -11,7 +11,7 @@
 
 **WasItMe** is a CLI that shows which test failures your changes introduced. It retries failing **Vitest**, **Jest** and **Playwright Test** files, then checks persistent failures against a Git baseline in a temporary directory.
 
-[Quick start](#quick-start) · [Installation](#installation) · [Verdicts](#reading-the-results) · [Commands](#features) · [Workspaces](#npm-and-pnpm-workspaces) · [GitHub Action](#local-github-action) · [Codex & Claude Code](#codex-and-claude-code) · [Contributing](#contributing)
+[Quick start](#quick-start) · [Your project](#check-your-project) · [Verdicts](#reading-the-results) · [Features](#features)
 
 ## Quick Start
 
@@ -30,11 +30,16 @@ npx wasitme demo
 
 **Four tests fail. Start with `cart total`.** Four items at three dollars each should cost `3 × 4 = 12`. The new code adds the price and quantity, giving `3 + 4 = 7`. The same test passes on `HEAD`.
 
+<details>
+<summary><strong>Demo options · Inspect, bisect and verify</strong></summary>
+
 ```bash
 npx wasitme demo -i            # Enter 1 to inspect the retries, then q to quit
 npx wasitme demo --bisect      # Find the commit that changed the formula
 npx wasitme demo --verify-fix  # Run the regression test against the old and fixed code
 ```
+
+</details>
 
 ### Check your project
 
@@ -46,9 +51,10 @@ npx wasitme --base HEAD        # Compare uncommitted edits with the latest commi
 npx wasitme                    # Compare the working tree with the branch point by default
 ```
 
-By default, WasItMe retries failing files once. If the initial run passes, it skips the baseline. To focus on regressions, run `npx wasitme --base HEAD --only branch-only`. `--only` filters the report. `--fail-on` controls the exit code. [Exit codes and CI policies](#reports-and-ci)
-
 Run `npx wasitme help` for all commands or `npx wasitme help demo` for demo options.
+
+<details>
+<summary><strong>Installation · Global, project or offline</strong></summary>
 
 ### Installation
 
@@ -61,6 +67,8 @@ wasitme --version
 
 For an offline installation, run `npm install -g --offline ./wasitme-1.13.0.tgz` from the tarball directory. The package includes the Chinese README, schemas, Action, Skill and demo images. After a local install, find them under `node_modules/wasitme/`.
 
+</details>
+
 ## Reading the Results
 
 | Terminal | JSON verdict | Evidence from the cart demo |
@@ -70,21 +78,20 @@ For an offline installation, run `npm install -g --offline ./wasitme-1.13.0.tgz`
 | **Passed on retry** | `retry-passed` | `cold cache` passed once the first run had warmed the cache. |
 | **Inconclusive** | `unknown` | The base has no `new discount` test to compare. |
 
+<details>
+<summary><strong>Baselines, verdicts and rerun commands</strong></summary>
+
 Try `npx wasitme demo --apply-tests-to-base`. WasItMe copies the current test file into the baseline checkout. The discount assertion now fails on both revisions, so it moves to **Also on base**. [View the original four verdicts](docs/demo.svg)
 
 The demo exits `0` for the expected results. Its JSON report uses `runner: "demo"` and preserves the example project’s policy `exitCode`. The default example reports `2` because the discount test is missing on the base.
 
-<details>
-<summary><strong>How to read line numbers and rerun a test</strong></summary>
+<strong>How to read line numbers and rerun a test</strong>
 
 WasItMe shows the declaration line when available, plus a separate failure line when the stack points elsewhere in the same file. Without a declaration it falls back to the stack location. Run the command after `Rerun` in the project directory where you invoked WasItMe. All three runners target the full test name. Vitest can also use the declaration line. Jest uses `--runTestsByPath` to match the file literally.
 
 When a base is available, WasItMe checks committed and local test file changes, including untracked files. In the demo, `math.test.js` changed because a new test was appended. The `cart total` line itself stayed the same. A changed definition or failure line gets its own note. Git-detected renames show the previous path. Matching still requires the same file path and full name, so a moved test can be inconclusive.
 
-</details>
-
-<details>
-<summary><strong>How WasItMe selects the base and matches failures</strong></summary>
+<strong>How WasItMe selects the base and matches failures</strong>
 
 By default, WasItMe uses the merge base of `HEAD` and the first available ref in this order: `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`. Use `--base <ref>` to select an exact revision. In shallow CI checkouts, fetch enough history first.
 
@@ -95,6 +102,9 @@ WasItMe matches tests by relative path and full test name, then compares the fir
 </details>
 
 ## Features
+
+<details>
+<summary><strong>Command reference by task</strong></summary>
 
 | Question | Run in your project | What to look for |
 | --- | --- | --- |
@@ -108,12 +118,18 @@ WasItMe matches tests by relative path and full test name, then compares the fir
 | What should I share in the PR? | `wasitme --markdown` | [A summary grouped by verdict](#reports-and-ci) |
 | Where should an agent start? | `wasitme --agent --base HEAD` | [Priority cases and MCP tools](#codex-and-claude-code) |
 
+By default, WasItMe retries failing files once. If the initial run passes, it skips the baseline. To focus on regressions, run `npx wasitme --base HEAD --only branch-only`. `--only` filters the report. `--fail-on` controls the exit code. [Exit codes and CI policies](#reports-and-ci)
+
 See [compatibility measurements](docs/compatibility.md) for the 792 selected tests from Vue Core, Pinia, Zod, Redux and Playwright examples, including baseline timings and reproduction steps.
+
+</details>
+
+<details>
+<summary><strong>Test runners, project settings and diagnostics</strong></summary>
 
 WasItMe detects the runner in the selected package. It checks the start of `scripts.test`, then runner config files or a `jest` field, then declared dependencies. If a step finds multiple runners, choose one with `--runner vitest`, `--runner jest` or `--runner playwright`. With no clues, it falls back to Vitest. Use `wasitme init` to save [project defaults](#project-defaults).
 
-<details>
-<summary><strong>Filter tests, adjust retries or use a package script</strong></summary>
+<strong>Filter tests, adjust retries or use a package script</strong>
 
 ```bash
 wasitme --base-retries 2 --timeout 60    # Up to 3 baseline runs, 60 seconds per run
@@ -128,8 +144,6 @@ A direct `-- jest`, `-- playwright test` or `-- vitest run` selects that runner.
 Jest runs with `--ci` to avoid creating new snapshots. Use a single-run command and let WasItMe manage the reporter and output file. Watch mode, snapshot updates and Jest's `--onlyChanged` conflict with the comparison. Pass `--changed` to WasItMe before the separator.
 
 Pass `-- npm test`, `-- pnpm test` or `-- yarn test` if the script runs the tests once and forwards arguments. WasItMe recognizes a `test` script starting with `vitest`, `jest` or `playwright test`. For a wrapper or environment prefix, select the runner explicitly, for example `wasitme --runner jest -- pnpm test`.
-
-</details>
 
 ### Playwright Test
 
@@ -155,6 +169,38 @@ Doctor returns 0 when every check passes and 2 on a failed check. Its JSON conta
 | `baseline` | Fetch the target history, then check the exact ref with `--base`. For local edits use `--base HEAD`. |
 | `runner` | Check the runner selection and install the project's test dependencies. |
 | `dependencies` | Check installed workspace links and the package named in the diagnostic. |
+
+## Project defaults
+
+Run `wasitme init` in a terminal to choose a runner, base, retry count and failure policy. Review the JSON before confirming. The command creates `wasitme.config.json` at the Git root, including when invoked from a subpackage. It protects existing files and links. To preview settings even if a file exists, use `--dry-run`.
+
+```bash
+wasitme init --dry-run --json
+wasitme init --yes --runner vitest --retries 2 --retry-workers auto
+```
+
+`--yes`, `--json`, `--dry-run` and redirected input or output skip the prompts. Detection checks the root first, then workspace members if the root has no clues. When detection finds zero or multiple candidates, supply `--runner`. JSON includes `path`, `config` and `written` on success. Errors return `error` and exit 2.
+
+All settings are optional and apply to subpackages too. For editor completion, set `$schema` to the [configuration schema](docs/config.schema.json), for example `"$schema": "./node_modules/wasitme/docs/config.schema.json"` for a project-local install.
+
+```json
+{
+  "runner": "vitest",
+  "base": "origin/main",
+  "retries": 2,
+  "retryWorkers": "auto",
+  "baseRetries": 1,
+  "timeout": 60,
+  "failOn": "branch-only,unknown"
+}
+```
+
+CLI flags and Action inputs override these defaults. A direct `jest`, `playwright` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
+
+</details>
+
+<details>
+<summary><strong>Changed files, workspaces and performance</strong></summary>
 
 ## Run tests related to changes
 
@@ -211,6 +257,11 @@ wasitme --retry-workers 2 --cache --bisect --workspace @shop/web
 `--retry-workers` requests a native worker limit for retries, baseline checks and bisect probes. `auto` uses Node's available parallelism. A positive integer sets a specific limit. Both are capped by the number of remaining test files on each pass. The initial run uses the project's settings. Omit this option to use the runner's defaults throughout, especially with scripts that set worker flags or Jest's `--runInBand`. Check `stages[].workers` in JSON or `--timings` for each requested limit. Configuration uses `retryWorkers` and the Action accepts `retry-workers`.
 
 `npm run bench` measures default and warm-cache checkout preparation, cleanup and disk usage across five revisions with 32 packages and 4,096 dependency files in npm and pnpm layouts. It also compares one-worker and automatic Vitest retry times across four independent 250 ms test files. Each result is the median of five runs.
+
+</details>
+
+<details>
+<summary><strong>Find the first failing commit and verify a fix</strong></summary>
 
 ## Find the first failing commit
 
@@ -275,6 +326,11 @@ Verification exits **0** when at least one fix is verified and all other execute
 
 JSON lists copied paths in `appliedTests`. For verification, read `verification` and `exitCode`. Each entry includes `runs.current`, `runs.base` and `reproduce`. The v1 `summary` and `failures` still describe initial failures. `--only` and `--fail-on` are available only for attribution.
 
+</details>
+
+<details>
+<summary><strong>Track flaky tests and group similar failures</strong></summary>
+
 ## Local test history
 
 Try `npm run demo -- history --flaky` in the WasItMe source checkout. The demo records two runs in a temporary repository. In both runs, `cold cache` fails once and passes on retry. The demo removes its history on exit.
@@ -297,33 +353,6 @@ wasitme history clear  # Delete this repository's recorded runs across all workt
 
 WasItMe keeps the latest 100 summaries under `<git-common-dir>/wasitme-history-v1`. Linked worktrees share the history. Separate clones have independent histories. Records include commit IDs, run settings, counts, duration, exit code, diagnostic codes and failure paths, names and verdicts before `--only` filtering. Raw errors, logs and command arguments are omitted. A successful write adds `recordedAt` to the test JSON. A write failure preserves the analysis and returns exit 2 with a `history-write` diagnostic.
 
-## Project defaults
-
-Run `wasitme init` in a terminal to choose a runner, base, retry count and failure policy. Review the JSON before confirming. The command creates `wasitme.config.json` at the Git root, including when invoked from a subpackage. It protects existing files and links. To preview settings even if a file exists, use `--dry-run`.
-
-```bash
-wasitme init --dry-run --json
-wasitme init --yes --runner vitest --retries 2 --retry-workers auto
-```
-
-`--yes`, `--json`, `--dry-run` and redirected input or output skip the prompts. Detection checks the root first, then workspace members if the root has no clues. When detection finds zero or multiple candidates, supply `--runner`. JSON includes `path`, `config` and `written` on success. Errors return `error` and exit 2.
-
-All settings are optional and apply to subpackages too. For editor completion, set `$schema` to the [configuration schema](docs/config.schema.json), for example `"$schema": "./node_modules/wasitme/docs/config.schema.json"` for a project-local install.
-
-```json
-{
-  "runner": "vitest",
-  "base": "origin/main",
-  "retries": 2,
-  "retryWorkers": "auto",
-  "baseRetries": 1,
-  "timeout": 60,
-  "failOn": "branch-only,unknown"
-}
-```
-
-CLI flags and Action inputs override these defaults. A direct `jest`, `playwright` or `vitest` command selects its own runner. Omit `base` for automatic merge-base selection. Verification ignores the configured `failOn` and uses its own exit rules. Use `--no-config` to bypass the file for one run.
-
 ## Group similar failures
 
 ```bash
@@ -334,6 +363,11 @@ wasitme --diagnose --only branch-only,unknown --json
 `--diagnose` groups initial failures after `--only`, largest groups first. Open **Failure patterns** in the HTML report to jump to individual cases. Suggestions use the error category, verdicts, changed lines and any shared first failing commit. Check the individual evidence before inferring a shared cause. The original verdicts still drive the exit policy.
 
 JSON `diagnosis[].members` contains zero-based indexes into `failures`. `match` is `exact`, `normalized` or `single`. Normalization ignores ISO timestamps and UUIDs in non-assertion messages, preserving assertion values, status codes and ports. Missing messages stay separate. Set `diagnose: 'true'` in the Action to include the groups in the summary.
+
+</details>
+
+<details>
+<summary><strong>Terminal, HTML and JSON reports · CI exit codes</strong></summary>
 
 ## Reports and CI
 
@@ -378,6 +412,19 @@ wasitme --previous before.json --save-json after.json --html comparison.html
 ```
 
 Use the same test scope for both runs. `--previous` requires a v1 test report with the same runner, workspace path and verification mode. The `delta` object subtracts the earlier summary from the current one before any display filtering. Counts describe the selected tests, so a decrease can reflect a change of scope. The current run determines the failure policy. Store JSON artifacts alongside the workflow run and restore the previous one before comparison.
+
+### JSON protocol
+
+`--json` emits one JSON object on stdout. Check `schemaVersion` before consuming the report. Version 1 supports additive fields and diagnostic codes. Consumers should tolerate unfamiliar ones. [JSON Schema (2020-12)](docs/report.schema.json)
+
+- `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list.
+- `diagnostics` contains operational issues with `code`, `stage`, `message` and optional `file` and `name`. For example, a `suite-error` can affect a single file, a `timeout` identifies the interrupted stage, and `base-resolution` indicates an unavailable ref. Each diagnostic also appears in `problems` as text. An inconclusive comparison can have a failure-level `reasonCode` with no operational issue.
+- Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments. When `workspace` is present, use `workspace.cwd` relative to the original invocation directory. `workspace.path` is relative to the Git root and `workspace.name` is the package name when available.
+
+</details>
+
+<details>
+<summary><strong>GitHub Actions · PR checks and comments</strong></summary>
 
 ### Local GitHub Action
 
@@ -431,6 +478,11 @@ pr-comment: 'true'
 github-token: ${{ github.token }}
 ```
 
+</details>
+
+<details>
+<summary><strong>Codex and Claude Code · Skills, MCP and compact reports</strong></summary>
+
 ## Codex and Claude Code
 
 After a project install, copy `node_modules/wasitme/skills/wasitme/SKILL.md` into the target project as `.agents/skills/wasitme/SKILL.md` for Codex or `.claude/skills/wasitme/SKILL.md` for Claude Code. In a new session, invoke `$wasitme` or `/wasitme` and describe the test scope and revision.
@@ -481,13 +533,10 @@ For the four-case demo on Node 24, the compact view used **79–84% fewer tokens
 
 Run `npm run --silent demo -- --runner vitest --agent --save-json full.json > agent.json` in the source checkout. Repeat with `jest` and `playwright` using fresh paths. Minify with `JSON.stringify(JSON.parse(text))`. Commit IDs and timings vary per run.
 
-### JSON protocol
+</details>
 
-`--json` emits one JSON object on stdout. Check `schemaVersion` before consuming the report. Version 1 supports additive fields and diagnostic codes. Consumers should tolerate unfamiliar ones. [JSON Schema (2020-12)](docs/report.schema.json)
-
-- `summary` always counts the complete initial run. `failed` equals `branchOnly + alsoOnBase + retryPassed + inconclusive`. Check `summary.failed` alongside `exitCode` and the `failOn` list. An invalid option set yields an empty policy list.
-- `diagnostics` contains operational issues with `code`, `stage`, `message` and optional `file` and `name`. For example, a `suite-error` can affect a single file, a `timeout` identifies the interrupted stage, and `base-resolution` indicates an unavailable ref. Each diagnostic also appears in `problems` as text. An inconclusive comparison can have a failure-level `reasonCode` with no operational issue.
-- Treat `reproduce` as an argument vector. Review it, then run the executable with the remaining elements as separate arguments. When `workspace` is present, use `workspace.cwd` relative to the original invocation directory. `workspace.path` is relative to the Git root and `workspace.name` is the package name when available.
+<details>
+<summary><strong>Dependency requirements and checkout isolation</strong></summary>
 
 ## Scope and Safety
 
@@ -496,6 +545,11 @@ Single-package comparisons share installed `node_modules` via symlinks. For work
 Workspace membership, dependency inputs, scripts and lockfiles must match across revisions, including sibling packages. Use installed links for `workspace:` dependencies. Injected copies, `file:`, `link:` and `portal:` dependencies block the comparison. Check `diagnostics` on exit 2.
 
 Use trusted revisions. When the Git metadata directory is read-only, WasItMe checks out the requested commit in a temporary local clone that reads the original Git objects. Both checkout modes share your local environment, installed packages and any external services the tests use.
+
+</details>
+
+<details>
+<summary><strong>Contributing · Tests and packaging</strong></summary>
 
 ## Contributing
 
@@ -522,6 +576,8 @@ npm run --silent demo -- --base-retries 2 --json
 To try the checkout in another project, use `npm link` or run `node /path/to/WasItMe/bin/wasitme.js --base HEAD` from that project. For a bug report, include the command, runner version, Git baseline and expected and observed verdicts. A small reproduction helps us check the fix.
 
 Use `npm pack` for local documentation links or `npm run pack:release` for links to versioned npm files.
+
+</details>
 
 ## License
 

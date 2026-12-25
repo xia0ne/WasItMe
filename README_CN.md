@@ -11,7 +11,7 @@
 
 **WasItMe** 是一款命令行工具，帮你判断哪些测试失败与这次改动有关。它先重跑 **Vitest**、**Jest** 或 **Playwright Test** 中失败的测试文件，再在临时目录中检出 Git 基线，对照仍然失败的用例。
 
-[快速开始](#快速开始) · [安装方式](#安装方式) · [怎么看结果](#怎么看结果) · [常用命令](#功能) · [工作区](#npm-和-pnpm-工作区) · [GitHub Action](#本地-github-action) · [Codex 和 Claude Code](#接入-codex-和-claude-code) · [参与贡献](#参与贡献)
+[快速开始](#快速开始) · [检查项目](#检查自己的项目) · [怎么看结果](#怎么看结果) · [功能指南](#功能)
 
 ## 快速开始
 
@@ -30,11 +30,16 @@ npx wasitme demo
 
 **四个用例都失败了，先看 `cart total`。** 单价 3 元，买 4 件应付 12 元。新代码把单价和数量相加，算出了 7 元。同一个测试在 `HEAD` 上通过了。
 
+<details>
+<summary><strong>更多演示 · 交互查看、二分定位和验证修复</strong></summary>
+
 ```bash
 npx wasitme demo -i            # 输入 1 查看重试记录，按 q 退出
 npx wasitme demo --bisect      # 找到改错公式的那次提交
 npx wasitme demo --verify-fix  # 用同一条回归测试对照修复前后的代码
 ```
+
+</details>
 
 ### 检查自己的项目
 
@@ -46,9 +51,10 @@ npx wasitme --base HEAD        # 检查尚未提交的改动
 npx wasitme                    # 默认从分支分叉点对照到当前工作区
 ```
 
-WasItMe 默认重跑一次失败的测试文件。首轮全部通过时，会跳过基线对照。想只看本地新增的回归，可以运行 `npx wasitme --base HEAD --only branch-only`。`--only` 控制显示范围，`--fail-on` 控制退出码。[退出码与 CI 策略](#报告与-ci)
-
 用 `npx wasitme help` 查看全部命令，用 `npx wasitme help demo` 查看演示选项。
+
+<details>
+<summary><strong>全局安装、固定项目版本或离线安装</strong></summary>
 
 ### 安装方式
 
@@ -61,6 +67,8 @@ wasitme --version
 
 离线安装时，在安装包目录运行 `npm install -g --offline ./wasitme-1.13.0.tgz`。安装包包含中文 README、Schema、Action、Skill 和演示图片。项目内安装后可在 `node_modules/wasitme/` 下查看。
 
+</details>
+
 ## 怎么看结果
 
 | 终端提示 | JSON 判定值 | 购物车示例里的证据 |
@@ -70,21 +78,20 @@ wasitme --version
 | **Passed on retry** · 重试通过 | `retry-passed` | `cold cache` 首次运行写入缓存，第二次运行就通过了。 |
 | **Inconclusive** · 无法判断 | `unknown` | 基线上缺少 `new discount` 这条新增的折扣测试。 |
 
+<details>
+<summary><strong>理解判定依据、选择基线和重跑用例</strong></summary>
+
 试试 `npx wasitme demo --apply-tests-to-base`。WasItMe 会把当前测试文件复制到临时基线目录。折扣断言在两个版本上都失败了，判定也就变成了 **Also on base**。[查看最初的四种判定](docs/demo.svg)
 
 演示得到预期结果时，命令返回 `0`。JSON 报告用 `runner: "demo"` 标识内置演示，`exitCode` 保留示例项目按策略计算的退出码。默认示例中，基线缺少折扣测试，因此报告里的值是 `2`。
 
-<details>
-<summary><strong>怎样定位失败行并重跑用例</strong></summary>
+<strong>怎样定位失败行并重跑用例</strong>
 
 WasItMe 优先显示用例定义行。如果堆栈指向同文件中的另一行，报告也会标出失败行。缺少定义位置时，会采用同文件里的堆栈位置。在自己的项目里，把 `Rerun` 后面的命令复制到原工作目录执行，即可按完整用例名复跑。Vitest 还会使用可用的定义行，Jest 使用 `--runTestsByPath` 精确匹配文件路径。
 
 有基线时，WasItMe 会检查已提交及本地的测试文件改动，包括未跟踪文件。演示里的 `math.test.js` 追加了新用例，所以购物车测试旁会提示文件改过。定义行或失败行本身有变动时，报告会单独标注。Git 识别出的重命名会显示旧路径。用例匹配仍要求相对路径和完整名称一致，因此移动后的测试可能无法判断。
 
-</details>
-
-<details>
-<summary><strong>如何选择基线、判断两次失败是否相同</strong></summary>
+<strong>如何选择基线、判断两次失败是否相同</strong>
 
 默认依次查找 `origin/HEAD`、`origin/main`、`main`、`origin/master`、`master`，取第一个可用引用和 `HEAD` 的共同祖先作为基线。用 `--base <ref>` 可直接指定某次提交。如果 CI 使用浅克隆，需要先拉取足够的提交历史。
 
@@ -95,6 +102,9 @@ WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色
 </details>
 
 ## 功能
+
+<details>
+<summary><strong>按排查目标查找命令</strong></summary>
 
 | 想排查什么 | 在目标项目里运行 | 重点看什么 |
 | --- | --- | --- |
@@ -108,12 +118,18 @@ WasItMe 按相对路径和测试全名匹配用例，去掉堆栈、终端颜色
 | PR 里该贴哪些结果？ | `wasitme --markdown` | [按判断结果分组的摘要](#报告与-ci) |
 | 让编程助手先看哪里？ | `wasitme --agent --base HEAD` | [优先排查的用例和 MCP 工具](#接入-codex-和-claude-code) |
 
+WasItMe 默认重跑一次失败的测试文件。首轮全部通过时，会跳过基线对照。想只看本地新增的回归，可以运行 `npx wasitme --base HEAD --only branch-only`。`--only` 控制显示范围，`--fail-on` 控制退出码。[退出码与 CI 策略](#报告与-ci)
+
 查看[兼容性实测报告](docs/compatibility.md)，了解 Vue Core、Pinia、Zod、Redux 和 Playwright 示例中所选的 792 个测试、基线耗时及复现步骤。
+
+</details>
+
+<details>
+<summary><strong>测试框架、项目配置与环境诊断</strong></summary>
 
 WasItMe 会自动识别所选包的测试框架。工具先看 `scripts.test` 开头的命令，再看框架配置文件或 `jest` 字段，最后看声明的依赖。若某一步匹配到多个框架，请用 `--runner vitest`、`--runner jest` 或 `--runner playwright` 指定。找不到线索时，默认使用 Vitest。可运行 `wasitme init` 保存[项目默认配置](#项目默认配置)。
 
-<details>
-<summary><strong>筛选用例、调整重试次数或使用项目测试脚本</strong></summary>
+<strong>筛选用例、调整重试次数或使用项目测试脚本</strong>
 
 ```bash
 wasitme --base-retries 2 --timeout 60    # 基线最多跑三轮，每轮限时 60 秒
@@ -128,8 +144,6 @@ wasitme --runner jest -- npm test -- src/cart.test.js
 WasItMe 为 Jest 添加 `--ci`，避免自动写入新快照。请使用单次运行的命令，让 WasItMe 管理报告格式和输出文件。监听模式、更新快照和 Jest 的 `--onlyChanged` 会与对照流程冲突。按改动筛选测试时，把 `--changed` 放在分隔符前传给 WasItMe。
 
 如果测试脚本只运行一次且能转发参数，可以用 `-- npm test`、`-- pnpm test` 或 `-- yarn test`。WasItMe 会识别以 `vitest`、`jest` 或 `playwright test` 开头的 `test` 脚本。脚本使用包装命令或环境变量前缀时，请显式指定框架，例如 `wasitme --runner jest -- pnpm test`。
-
-</details>
 
 ### Playwright Test
 
@@ -155,6 +169,38 @@ wasitme --verify-fix --base HEAD --runner playwright -- npm test
 | `baseline` | 拉取目标分支历史，再用 `--base` 指定基线。排查未提交的改动时可用 `--base HEAD`。 |
 | `runner` | 核对框架选择并安装目标项目的测试依赖。 |
 | `dependencies` | 检查报错中指定的包和已安装的工作区链接。 |
+
+## 项目默认配置
+
+在终端运行 `wasitme init`，按提示选择框架、基线、重试次数和失败策略。确认 JSON 后，工具会在 Git 根目录创建 `wasitme.config.json`，从子包运行也一样。已有文件和符号链接会受到保护。即使配置已存在，也可用 `--dry-run` 预览新配置。
+
+```bash
+wasitme init --dry-run --json
+wasitme init --yes --runner vitest --retries 2 --retry-workers auto
+```
+
+使用 `--yes`、`--json`、`--dry-run` 或重定向输入输出时会跳过交互。初始化先检查根目录，缺少线索时再检查工作区成员。无法识别或匹配多个框架时，请传入 `--runner`。成功时 JSON 包含 `path`、`config` 和 `written`，失败时返回 `error` 和退出码 2。
+
+所有配置项均为可选项，进入子包运行时也会生效。需要编辑器补全时，可用 `$schema` 指向[配置 Schema](docs/config.schema.json)。例如在项目内安装 CLI 后可添加 `"$schema": "./node_modules/wasitme/docs/config.schema.json"`。
+
+```json
+{
+  "runner": "vitest",
+  "base": "origin/main",
+  "retries": 2,
+  "retryWorkers": "auto",
+  "baseRetries": 1,
+  "timeout": 60,
+  "failOn": "branch-only,unknown"
+}
+```
+
+命令行参数和 Action 输入优先。直接指定 `jest`、`playwright` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
+
+</details>
+
+<details>
+<summary><strong>按改动筛选测试、工作区与性能</strong></summary>
 
 ## 按改动筛选测试
 
@@ -211,6 +257,11 @@ wasitme --retry-workers 2 --cache --bisect --workspace @shop/web
 `--retry-workers` 通过框架原生参数设置重试、基线和二分探测的 worker 上限。`auto` 使用 Node 检测到的可用并行度，也可传正整数。每一轮都会按剩余测试文件数收缩上限。首次运行使用项目自身配置。若脚本已设置 worker 参数或 Jest 的 `--runInBand`，可省略此选项，全程沿用框架设置。JSON 的 `stages[].workers` 和 `--timings` 会列出各轮请求的上限。项目配置使用 `retryWorkers`，Action 使用 `retry-workers`。
 
 在本仓库运行 `npm run bench`，可对比五个不同提交在默认和热缓存模式下的准备耗时、清理耗时和检出目录占用。基准使用 npm 和 pnpm 两种布局、32 个包和 4,096 个依赖文件，还用四个各等待 250 ms 的独立 Vitest 文件比较单 worker 和自动并行的重试耗时。各项均取五轮中位数。
+
+</details>
+
+<details>
+<summary><strong>定位首次失败的提交和验证修复</strong></summary>
 
 ## 找出首次失败的提交
 
@@ -275,6 +326,11 @@ Jest 还支持 `__tests__` 目录下的 JS 或 TS 测试文件。验证修复时
 
 JSON 的 `appliedTests` 列出已复制的路径。验证修复时查看 `verification` 和 `exitCode`，每条记录含 `runs.current`、`runs.base` 和 `reproduce`。v1 的 `summary` 和 `failures` 仍记录首次失败的归因结果。`--only` 和 `--fail-on` 仅用于失败归因。
 
+</details>
+
+<details>
+<summary><strong>追踪不稳定测试和归类相似报错</strong></summary>
+
 ## 本地测试历史
 
 在 WasItMe 源码目录运行 `npm run demo -- history --flaky`。演示会在临时仓库记录两次运行。两次运行中，`cold cache` 都在首次执行时失败，重试后通过。演示结束时会自动清理记录。
@@ -297,33 +353,6 @@ wasitme history clear  # 删除本仓库所有 worktree 共享的运行记录
 
 WasItMe 在 `<git-common-dir>/wasitme-history-v1` 下保留最近 100 条摘要。同一仓库的多个 worktree 共享记录，各个独立克隆的历史互相隔离。记录包含提交 ID、运行设置、统计、耗时、退出码、诊断码，以及 `--only` 筛选前的失败用例路径、名称和判定结果，省略原始错误、日志和命令参数。写入成功时，测试 JSON 会增加 `recordedAt` 字段。写入失败会保留分析结果，返回退出码 2 和 `history-write` 诊断。
 
-## 项目默认配置
-
-在终端运行 `wasitme init`，按提示选择框架、基线、重试次数和失败策略。确认 JSON 后，工具会在 Git 根目录创建 `wasitme.config.json`，从子包运行也一样。已有文件和符号链接会受到保护。即使配置已存在，也可用 `--dry-run` 预览新配置。
-
-```bash
-wasitme init --dry-run --json
-wasitme init --yes --runner vitest --retries 2 --retry-workers auto
-```
-
-使用 `--yes`、`--json`、`--dry-run` 或重定向输入输出时会跳过交互。初始化先检查根目录，缺少线索时再检查工作区成员。无法识别或匹配多个框架时，请传入 `--runner`。成功时 JSON 包含 `path`、`config` 和 `written`，失败时返回 `error` 和退出码 2。
-
-所有配置项均为可选项，进入子包运行时也会生效。需要编辑器补全时，可用 `$schema` 指向[配置 Schema](docs/config.schema.json)。例如在项目内安装 CLI 后可添加 `"$schema": "./node_modules/wasitme/docs/config.schema.json"`。
-
-```json
-{
-  "runner": "vitest",
-  "base": "origin/main",
-  "retries": 2,
-  "retryWorkers": "auto",
-  "baseRetries": 1,
-  "timeout": 60,
-  "failOn": "branch-only,unknown"
-}
-```
-
-命令行参数和 Action 输入优先。直接指定 `jest`、`playwright` 或 `vitest` 命令时采用对应的测试框架。省略 `base` 可自动选择分叉点。验修模式使用独立的退出规则，忽略配置中的 `failOn`。用 `--no-config` 可在本次运行中跳过配置文件。
-
 ## 按相似错误分组
 
 ```bash
@@ -334,6 +363,11 @@ wasitme --diagnose --only branch-only,unknown --json
 `--diagnose` 对 `--only` 筛选后的首次失败用例分组，按组内用例数从多到少排列。展开 HTML 报告的 **Failure patterns** 可跳转到每个用例。排查建议结合错误类型、判定结果、测试行改动和共同的首次失败提交生成。判断是否存在共同根因时，请核对各用例证据。退出策略仍按原始判定执行。
 
 JSON 的 `diagnosis[].members` 是 `failures` 数组中从零开始的索引。`match` 取值为 `exact`、`normalized` 或 `single`。归一化忽略非断言错误里的 ISO 时间戳和 UUID，保留断言值、状态码和端口号。缺失错误信息的用例各自单列。在 Action 中设置 `diagnose: 'true'` 可将分组写入摘要。
+
+</details>
+
+<details>
+<summary><strong>终端、HTML 与 JSON 报告 · CI 退出码</strong></summary>
 
 ## 报告与 CI
 
@@ -378,6 +412,19 @@ wasitme --previous before.json --save-json after.json --html comparison.html
 ```
 
 两次运行应选择相同的测试范围。`--previous` 要求传入 v1 测试报告，且测试框架、工作区路径和修复验证模式一致。`delta` 用本次的完整统计减去前次统计，展示筛选条件不会影响计数。测试范围缩小也可能使失败数下降。失败策略按本次运行判定。在 CI 中可将 JSON 作为工作流产物保存，比较前先下载上次报告。
+
+### JSON 协议
+
+`--json` 在标准输出中写入一个 JSON 对象。读取前先检查 `schemaVersion`。版本 1 允许增加字段和诊断码，消费方应兼容未知字段和诊断码。[JSON Schema（2020-12）](docs/report.schema.json)
+
+- `summary` 始终统计首次运行的完整结果。`failed` 等于 `branchOnly + alsoOnBase + retryPassed + inconclusive`。请结合 `summary.failed`、`exitCode` 和 `failOn` 策略列表判断结果。选项无效时策略列表为空。
+- `diagnostics` 用 `code`、`stage`、`message` 和可选的 `file`、`name` 描述运行异常。例如 `suite-error` 可定位到具体文件，`timeout` 标明超时阶段，`base-resolution` 表示基线解析失败。`problems` 保留相应的文本信息。用例也可能只有 `reasonCode`，运行过程本身正常。
+- `reproduce` 是命令参数数组。检查内容后，运行首个元素指定的程序，其余元素按顺序逐个传参。报告含 `workspace` 时，在相对调用目录的 `workspace.cwd` 中执行。`workspace.path` 相对 Git 根目录，`workspace.name` 记录可用的包名。
+
+</details>
+
+<details>
+<summary><strong>GitHub Actions · PR 检查与评论</strong></summary>
 
 ### 本地 GitHub Action
 
@@ -431,6 +478,11 @@ pr-comment: 'true'
 github-token: ${{ github.token }}
 ```
 
+</details>
+
+<details>
+<summary><strong>Codex 和 Claude Code · Skill、MCP 和精简报告</strong></summary>
+
 ## 接入 Codex 和 Claude Code
 
 项目内安装后，复制 `node_modules/wasitme/skills/wasitme/SKILL.md`。Codex 使用 `.agents/skills/wasitme/SKILL.md`，Claude Code 使用 `.claude/skills/wasitme/SKILL.md`。打开新会话，通过 `$wasitme` 或 `/wasitme` 说明需要排查的测试范围和基线。
@@ -481,13 +533,10 @@ claude mcp add --transport stdio wasitme -- npx -y wasitme@1.13.0 mcp
 
 在源码仓库运行 `npm run --silent demo -- --runner vitest --agent --save-json full.json > agent.json`。换成 `jest` 和 `playwright` 时分别使用新路径。用 `JSON.stringify(JSON.parse(text))` 去掉多余空白。每次运行的提交 ID 和耗时会有差异。
 
-### JSON 协议
+</details>
 
-`--json` 在标准输出中写入一个 JSON 对象。读取前先检查 `schemaVersion`。版本 1 允许增加字段和诊断码，消费方应兼容未知字段和诊断码。[JSON Schema（2020-12）](docs/report.schema.json)
-
-- `summary` 始终统计首次运行的完整结果。`failed` 等于 `branchOnly + alsoOnBase + retryPassed + inconclusive`。请结合 `summary.failed`、`exitCode` 和 `failOn` 策略列表判断结果。选项无效时策略列表为空。
-- `diagnostics` 用 `code`、`stage`、`message` 和可选的 `file`、`name` 描述运行异常。例如 `suite-error` 可定位到具体文件，`timeout` 标明超时阶段，`base-resolution` 表示基线解析失败。`problems` 保留相应的文本信息。用例也可能只有 `reasonCode`，运行过程本身正常。
-- `reproduce` 是命令参数数组。检查内容后，运行首个元素指定的程序，其余元素按顺序逐个传参。报告含 `workspace` 时，在相对调用目录的 `workspace.cwd` 中执行。`workspace.path` 相对 Git 根目录，`workspace.name` 记录可用的包名。
+<details>
+<summary><strong>依赖要求与临时工作区隔离</strong></summary>
 
 ## 适用范围与安全性
 
@@ -496,6 +545,11 @@ claude mcp add --transport stdio wasitme -- npx -y wasitme@1.13.0 mcp
 两边的工作区成员、依赖配置、脚本和锁文件都需要一致，包括其他子包。`workspace:` 依赖需使用已安装的链接。注入式副本及 `file:`、`link:`、`portal:` 本地依赖会阻止对照。退出码为 2 时可查看 `diagnostics`。
 
 请只在可信的项目和版本上运行。当 Git 元数据目录只读时，WasItMe 会创建读取原仓库 Git 对象的临时本地克隆，检出指定提交。两种检出方式都会共用本地环境、已安装的依赖以及测试调用的外部服务。
+
+</details>
+
+<details>
+<summary><strong>参与贡献、运行测试和打包</strong></summary>
 
 ## 参与贡献
 
@@ -522,6 +576,8 @@ npm run --silent demo -- --base-retries 2 --json
 要在其他项目中试用本地源码，可先运行 `npm link`，或进入目标项目运行 `node /path/to/WasItMe/bin/wasitme.js --base HEAD`。反馈问题时，请附上执行的命令、测试框架版本、Git 基线、预期判定和实际结果。最小复现示例有助于验证修复。
 
 `npm pack` 保留本地文档链接，`npm run pack:release` 生成指向同版本 npm 文件的链接。
+
+</details>
 
 ## 许可证
 
