@@ -4,8 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffdf6">
-  <meta name="description" content="Compare failing tests with a Git baseline. Explore a WasItMe demo for Vitest, Jest and Playwright Test.">
-  <title>WasItMe — Did I break this test?</title>
+  <title>WasItMe — Find new test failures with Git</title>
+  <meta name="description" content="Find out which Vitest, Jest and Playwright failures your changes introduced. WasItMe retries failed tests and compares them with a Git baseline. Try the demo.">
+  <link rel="canonical" href="https://xia0ne.github.io/WasItMe/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://xia0ne.github.io/WasItMe/">
+  <meta property="og:title" content="WasItMe — Did I break this test?">
+  <meta property="og:description" content="Four tests failed. Which one did you break? Explore the interactive demo, then check your own changes with the WasItMe CLI.">
+  <meta property="og:image" content="https://xia0ne.github.io/WasItMe/assets/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="WasItMe's detective cat investigating a bug. Try npx wasitme demo.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/mark.svg">
   <link rel="stylesheet" href="style.css">
   <script src="page.js" defer></script>
@@ -15,6 +25,7 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 .9-5.1 5 1.3 7L12 18l-6.2 3.3 1.3-7-5.1-5 7-.9Z"/></symbol>
     <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h7"/></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
     <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></symbol>
@@ -25,11 +36,13 @@
       <nav>
         <a href="#demo" data-zh="交互演示">Demo</a>
         <a href="#how" data-zh="工作原理">How it works</a>
+        <a href="#start" data-zh="快速开始">Get started</a>
+        <a href="#agents" data-zh="编程助手">AI agents</a>
         <a href="#faq" data-zh="常见问题">FAQ</a>
       </nav>
       <div class="actions">
         <a id="language" href="?lang=zh"><svg aria-hidden="true"><use href="#globe"/></svg><span data-zh="English">中文</span></a>
-        <a class="button dark" href="#start"><span data-zh="快速开始">Get started</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="button dark" href="https://github.com/xia0ne/WasItMe"><svg aria-hidden="true"><use href="#star"/></svg><span>GitHub</span></a>
       </div>
     </div>
   </header>
@@ -76,7 +89,7 @@
             <code>math.test.js:5</code>
             <h3>cart total</h3>
             <dl><dt>Current</dt><dd>failed → failed</dd><dt>HEAD</dt><dd class="pass">passed</dd></dl>
-            <p data-zh="预期总价是 12，当前代码却算出了 7。这个测试在 HEAD 上通过，先查这次改动。">The cart returned 7 instead of 12. The same test passed on HEAD. Start with your changes here.</p>
+            <p data-zh="4 件商品，单价 3 元。HEAD 上总价是 12，这次改动把乘法写成了加法，结果变成了 7。">Four items at $3 each cost $12 on HEAD. Your change added the price and quantity instead of multiplying them, giving $7.</p>
           </article>
           <article hidden>
             <code>math.test.js:6</code>
@@ -98,7 +111,7 @@
           </article>
         </div>
       </div>
-      <div class="console-foot"><span data-zh="选中用例，查看每次运行结果">Select a test to inspect its runs</span><span data-zh="Vitest 示例">Vitest sample</span></div>
+      <div class="console-foot"><span data-zh="选中用例，查看每次运行结果">Select a test to inspect its runs</span><a href="#start"><span data-zh="检查自己的项目">Check your project</span><svg aria-hidden="true"><use href="#arrow"/></svg></a></div>
     </section>
 
     <section class="wrap block" id="how">
@@ -125,11 +138,12 @@
       <div class="wrap block split">
         <div>
           <h2 data-zh="快速开始">Get started</h2>
-          <p data-zh="在任意目录体验 WasItMe v1.13.0。需要 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">Try WasItMe v1.13.0 from any directory. You'll need macOS or Linux, Git and Node.js 22.12 or later.</p>
+          <p data-zh="在任意目录体验 WasItMe。需要 macOS 或 Linux、Git 和 Node.js 22.12 以上版本。">Try WasItMe from any directory on macOS or Linux with Git and Node.js 22.12 or later.</p>
+          <a class="reference" href="https://www.npmjs.com/package/wasitme"><span data-zh="在 npm 上查看">View on npm</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
         <div class="setup">
           <h3 data-zh="查看演示选项，定位购物车回归">Explore the demo and trace the cart regression</h3>
-          <button class="command" type="button"><code>npx wasitme help demo</code></button>
+          <button class="command" type="button"><code>npx wasitme demo</code></button>
           <button class="command" type="button"><code>npx wasitme demo --bisect</code></button>
           <h3 data-zh="在已安装测试依赖的项目里对照 HEAD 检查改动">Compare edits with HEAD in a project with test dependencies installed</h3>
           <button class="command" type="button"><code>npx wasitme doctor --base HEAD</code></button>
@@ -139,14 +153,23 @@
         </div>
       </div>
     </section>
+    <section class="wrap block split" id="agents">
+      <div>
+        <h2 data-zh="接入 Codex 和 Claude Code">Codex and Claude Code</h2>
+        <p data-zh="让助手在改完代码后先检查新增失败。购物车示例中，四个测试失败，精简报告建议先查 math.test.js 第 5 行。">Ask your agent to check for regressions after editing code. In the cart demo, four tests fail. The report directs your agent to line 5 of math.test.js first.</p>
+        <a class="reference" href="https://github.com/xia0ne/WasItMe#codex-and-claude-code" data-zh-href="https://github.com/xia0ne/WasItMe/blob/main/README_CN.md#接入-codex-和-claude-code"><span data-zh="Skill 和 MCP 配置指南">Skill and MCP setup</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="setup">
+        <h3 data-zh="预览助手收到的 JSON 报告">Preview the JSON your agent sees</h3>
+        <button class="command" type="button"><code>npx wasitme demo --agent</code></button>
+        <h3 data-zh="在项目里检查未提交的改动">Check uncommitted edits in your project</h3>
+        <button class="command" type="button"><code>npx wasitme --base HEAD --agent</code></button>
+        <p data-zh="将这条指令加入 AGENTS.md 或 CLAUDE.md，提醒助手即使退出码非零也要读取报告，优先检查 branch-only 用例。">Add the command to AGENTS.md or CLAUDE.md. Tell your agent to read the report even on a nonzero exit and inspect branch-only cases first.</p>
+      </div>
+    </section>
     <section class="wrap block split" id="faq">
       <h2 data-zh="常见问题">FAQ</h2>
       <div>
-        <details>
-          <summary data-zh="可以和 Codex、Claude Code 一起用吗？">Can I use it with Codex or Claude Code?</summary>
-          <p data-zh="用 --agent 输出精简 JSON，让编程助手先看新增回归。也可以在目标项目用 wasitme mcp 接入五个工具，检查失败、验证修复或定位回归。">Use --agent for compact JSON that highlights new regressions. Run wasitme mcp in the target project to connect five tools for triage, fix verification and regression tracing.</p>
-          <button class="command" type="button"><code>wasitme --base HEAD --agent</code></button>
-        </details>
         <details>
           <summary data-zh="如何选择基线？">Which baseline should I use?</summary>
           <p data-zh="检查未提交的修改时用 --base HEAD。检查整个分支时，省略 --base 和项目中的 base 配置，工具会自动寻找与默认分支的分叉点。">Use --base HEAD for uncommitted edits. To compare the whole branch, omit --base and leave base unset in your project config. WasItMe finds the merge base with the default branch.</p>
@@ -166,6 +189,12 @@
   <footer>
     <div class="wrap bar">
       <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="36" height="34">WasItMe</a>
+      <nav>
+        <a href="https://github.com/xia0ne/WasItMe">GitHub</a>
+        <a href="https://www.npmjs.com/package/wasitme">npm</a>
+        <a href="https://github.com/xia0ne/WasItMe/issues" data-zh="反馈问题">Issues</a>
+        <img id="views" referrerpolicy="no-referrer" height="20" hidden alt="Page views">
+      </nav>
       <a href="#top"><span data-zh="回到顶部">Back to top</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
     </div>
   </footer>

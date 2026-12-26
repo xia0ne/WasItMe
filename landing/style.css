@@ -52,7 +52,7 @@ header { border-bottom: 1px solid var(--line); }
 nav { gap: clamp(24px, 3.2vw, 52px); }
 nav a, #language, footer a { padding-block: 10px; }
 nav a:hover, #language:hover, footer a:last-child:hover { text-decoration: underline 2px var(--gold); text-underline-offset: 5px; }
-.actions { gap: 28px; }
+.actions { gap: 24px; }
 #language { gap: 7px; }
 #language svg { stroke-width: 1.7; }
 .button, .command {
@@ -63,6 +63,7 @@ nav a:hover, #language:hover, footer a:last-child:hover { text-decoration: under
 }
 .button { font-weight: 750; gap: 10px; padding: 0 22px; white-space: nowrap; }
 .dark { color: white; background: var(--ink); min-height: 44px; padding-inline: 19px; }
+.dark svg { stroke: var(--gold); fill: var(--gold); width: 17px; }
 .dark:hover { background: #404044; }
 .hero { display: grid; grid-template-columns: 49% 51%; align-items: center; padding-block: clamp(45px, 3.8vw, 65px); }
 .intro { position: relative; z-index: 1; }
@@ -165,7 +166,10 @@ p { font-size: 17px; line-height: 1.6; color: var(--soft); }
 .evidence .muted { color: #bebec6; font-size: inherit; }
 .evidence p { font-family: 'DM Sans', sans-serif; color: #ceced3; font-size: 16px; line-height: 1.5; margin-top: 23px; }
 .console-foot { justify-content: space-between; border-top: 1px solid #454548; padding: 14px 32px; color: #bdbec6; font: 500 14px 'DM Sans',sans-serif; }
-.console-foot span:last-child { font: 13px var(--mono); }
+.console-foot a, .reference { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
+.console-foot a { color: var(--gold); }
+.reference { margin-top: 18px; padding-block: 5px; }
+.console-foot a:hover, .reference:hover { text-decoration: underline; text-underline-offset: 4px; }
 .playing .case b { color: #ceced3; }
 .playing .case::before { background: var(--gold); }
 .playing .case[data-pass] b { color: #69ddae; }
@@ -182,6 +186,8 @@ p { font-size: 17px; line-height: 1.6; color: var(--soft); }
 .split h2 + p { margin-top: 20px; }
 .setup h3 { margin-bottom: 12px; font-size: 17px; font-weight: 650; }
 .setup h3:not(:first-child) { margin-top: 26px; }
+.setup p { margin-top: 20px; }
+#faq { border-top: 1px solid var(--line); }
 .split .command { background: var(--paper); width: 100%; justify-content: space-between; min-height: 50px; padding-block: 12px; margin-top: 8px; }
 details { border-bottom: 1px solid var(--line); }
 summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 22px; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
@@ -193,7 +199,7 @@ details .command { background: white; }
 footer { border-top: 1px solid var(--line); }
 footer a { gap: 10px; }
 footer .brand { font-size: 23px; }
-footer a:last-child svg { transform: rotate(-90deg); }
+footer .bar > a:last-child svg { transform: rotate(-90deg); }
 #notice:not(:empty) { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; padding: 12px 21px; border-radius: 12px; z-index: 2; white-space: nowrap; }
 :lang(zh-CN) h1 { font-size: clamp(58px, 6vw, 85px); line-height: 1.2; letter-spacing: -.055em; }
 :lang(zh-CN) .marked::after { bottom: -.065em; }
@@ -210,6 +216,7 @@ footer a:last-child svg { transform: rotate(-90deg); }
 }
 @media (max-width: 950px) {
   nav { gap: 17px; }
+  header nav a[href="#faq"] { display: none; }
   .actions { gap: 16px; }
   .intro p { font-size: 17px; padding-right: 6%; }
   .hero { grid-template-columns: 52% 48%; }
@@ -228,6 +235,8 @@ footer a:last-child svg { transform: rotate(-90deg); }
 @media (max-width: 800px) {
   .bar { min-height: 70px; }
   header nav { display: none; }
+  footer .bar { flex-wrap: wrap; padding-block: 14px; }
+  footer nav { order: 1; width: 100%; justify-content: space-between; }
   .hero { display: flex; flex-direction: column; padding-block: 48px 25px; text-align: center; }
   .cta, .runners { justify-content: center; }
   .art { width: min(100%, 430px); margin: 20px auto 0; }
@@ -253,8 +262,7 @@ footer a:last-child svg { transform: rotate(-90deg); }
   .brand img { width: 32px; height: auto; }
   .actions { gap: 14px; font-size: 13px; }
   #language { gap: 4px; }
-  .dark { padding-inline: 11px; min-height: 38px; }
-  .dark svg { display: none; }
+  .dark { padding-inline: 11px; min-height: 38px; gap: 6px; }
   h1 { font-size: 15vw; }
   :lang(zh-CN) h1 { font-size: 13vw; }
   .intro p { font-size: 16px; }
@@ -263,7 +271,7 @@ footer a:last-child svg { transform: rotate(-90deg); }
   .cta .command { font-size: 12px; gap: 7px; padding-inline: 9px; min-height: 45px; }
   .primary svg { width: 14px; height: 14px; }
   .runners { gap: 18px; }
-  .runners span, .console-foot span:last-child { display: none; }
+  .runners span { display: none; }
   .art { width: 92%; }
   .console { border-radius: 15px; }
   .console-bar { height: 50px; padding-inline: 16px; }
@@ -276,7 +284,8 @@ footer a:last-child svg { transform: rotate(-90deg); }
   .invocation, .evidence p, .evidence dl { font-size: 14px; }
   .case { padding: 11px 6px; gap: 7px; grid-template-columns: 8px 8em auto 9px; }
   .case::before { width: 7px; height: 7px; }
-  .console-foot { padding: 12px 14px; }
+  .console-foot { padding: 12px 14px; flex-wrap: wrap; gap: 10px; }
+  .console-foot a { padding-block: 4px; }
   .steps p, .split p { font-size: 16px; }
   summary { font-size: 17px; }
 }

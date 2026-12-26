@@ -7,7 +7,18 @@ if (chinese) {
   for (const node of document.querySelectorAll('[data-zh]')) {
     node.textContent = node.dataset.zh;
   }
+  for (const link of document.querySelectorAll('[data-zh-href]')) {
+    link.href = link.dataset.zhHref;
+  }
 }
+
+if (location.hostname === 'xia0ne.github.io') {
+  const views = document.querySelector('#views');
+  views.alt = chinese ? '累计浏览量' : 'Page views';
+  views.addEventListener('load', () => { views.hidden = false; });
+  views.src = 'https://hits.sh/xia0ne.github.io/WasItMe.svg?style=flat-square&label=views&color=ffca3b&labelColor=1c1c20';
+}
+
 function setLanguageLink() {
   language.href = (chinese ? '?lang=en' : '?lang=zh') + location.hash;
 }
