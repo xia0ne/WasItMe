@@ -177,6 +177,7 @@ p { font-size: 17px; line-height: 1.6; color: var(--soft); }
 .playing #replay { cursor: progress; }
 
 .block { padding-block: 98px; }
+.block h2, .setup h3 { text-wrap: balance; }
 .block h2 { font-size: clamp(38px, 4vw, 55px); line-height: 1.14; letter-spacing: -.06em; font-weight: 800; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6%; margin-top: 42px; }
 .steps svg { background: var(--gold); padding: 11px; width: 50px; height: 50px; border-radius: 15px; }
@@ -288,6 +289,11 @@ footer .bar > a:last-child svg { transform: rotate(-90deg); }
   .console-foot a { padding-block: 4px; }
   .steps p, .split p { font-size: 16px; }
   summary { font-size: 17px; }
+}
+@media (max-width: 400px) {
+  .block h2 { font-size: 9.5vw; }
+  .split .command { padding-inline: 10px; gap: 9px; font-size: 12px; }
+  .split .command code::before { content: none; }
 }
 @media (max-width: 370px) {
   .cta { flex-direction: column; }
