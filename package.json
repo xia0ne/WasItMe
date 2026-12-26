@@ -4,7 +4,7 @@
   "description": "CLI and MCP server to compare Vitest, Jest and Playwright failures against Git, bisect regressions and verify fixes.",
   "author": "WasItMe contributors",
   "license": "MIT",
-  "homepage": "https://www.npmjs.com/package/wasitme",
+  "homepage": "https://xia0ne.github.io/WasItMe/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/xia0ne/WasItMe.git"

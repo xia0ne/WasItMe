@@ -1,7 +1,7 @@
 <div align="center">
   <h1>WasItMe</h1>
   <p><b>测试失败了，是我改坏的，还是之前就有问题？</b></p>
-  <p><a href="README.md">English</a> · 中文 · <a href="CHANGELOG.md">v1.13.0</a></p>
+  <p><a href="https://xia0ne.github.io/WasItMe/?lang=zh">官网</a> · <a href="https://xia0ne.github.io/WasItMe/?lang=zh#demo">交互演示</a> · <a href="README.md">English</a> · <a href="CHANGELOG.md">v1.13.0</a></p>
   <a href="https://www.npmjs.com/package/wasitme"><img src="https://img.shields.io/npm/v/wasitme?style=flat-square&amp;logo=npm&amp;logoColor=white&amp;color=CB3837" alt="WasItMe on npm" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.12%2B-387A4F?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.12+" /></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-326E99?style=flat-square" alt="macOS and Linux" /></a>
